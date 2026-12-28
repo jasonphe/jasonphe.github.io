@@ -78,6 +78,9 @@ vec3 mouthC() { return vec3(MOUTH.x, MOUTH.y - .13 * uOpen, uZN - .12); }
 float cavity(vec3 p) { return ell(p - mouthC(), vec3(.13 + .17 * uOpen, .05 + .3 * uOpen, .5) * MSIZE); }
 
 S torso(vec3 p) {
+#ifdef TORSO
+  return figure(p);
+#endif
   vec3 q = mx(p);
   S s = S(ell(p - vec3(0., -1.85, -.05), vec3(.93, 1.08, .74)), BODYC(p), FUR, 0.);
   s.c = mix(s.c, BELLY, blob(p.xy, vec2(0., -1.95), vec2(.6, .78)) * step(0., p.z));
@@ -86,9 +89,15 @@ S torso(vec3 p) {
   s = U(s, S(ell(q - vec3(.6, -2.75, .5), vec3(.36, .36, .45)), PAW, FUR, 0.), .06);
   return s;
 }
+S headFur(vec3 p);
 S fur(vec3 p) {
   if (uPart == 1) return torso(p);
   if (uPart == 2) { vec3 q = mx(p); return S(ell(rz(q - vec3(.66, 0., .3), -.15), vec3(.31, .25, .28)), PAW, FUR, 0.); }
+  S s = headFur(p);
+  if (uPart == 3) s = N(s, torso(p)); // the whole toy in one piece
+  return s;
+}
+S headFur(vec3 p) {
   S s = skullC(p);
   gHead = s.d;
   // Drooping eyelids
@@ -100,11 +109,11 @@ S fur(vec3 p) {
 #ifdef BILL
   {
     vec3 b = p - vec3(0., -.17, uZN - .1);
-    S up = S(ell(rx(b, .42 * uOpen + .04), vec3(.4, .1, .46)), hex(0xf07c1c), .03, 0.);
-    up.d = smin(up.d, ell(b - vec3(0., .07, .05), vec3(.2, .13, .24)), .1);
-    vec3 l = rx(b - vec3(0., -.08 - .1 * uOpen, 0.), -.62 * uOpen - .06);
-    S lo = S(ell(l, vec3(.32, .075, .38)), hex(0xd9641a), .03, 0.);
-    if (uOpen > 0.) lo.c = mix(lo.c, hex(0xf2798a), blob(l.xz, vec2(0., .14), vec2(.2, .24)) * step(0., l.y));
+    S up = S(ell(rx(b, .42 * uOpen + .04), BILLR), BILLC, .03, 0.);
+    up.d = smin(up.d, ell(b - vec3(0., .07, .05), BILLR * vec3(.5, 1.3, .52)), .1);
+    vec3 l = rx(b - vec3(0., -.08 - .1 * uOpen * BILLR.y / .1, 0.), -.62 * uOpen - .06);
+    S lo = S(ell(l, BILLR * vec3(.8, .75, .826)), BILLC * .72, .03, 0.);
+    if (uOpen > 0.) lo.c = mix(lo.c, hex(0xf2798a), blob(l.xz, vec2(0., .14), BILLR.xz * vec2(.5, .52)) * step(0., l.y));
     s = N(s, N(up, lo));
     return s;
   }
@@ -126,7 +135,7 @@ S fur(vec3 p) {
   return s;
 }
 S hard(vec3 p) {
-  if (uPart != 0) return NONE;
+  if (uPart != 0 && uPart != 3) return NONE;
   S s = NONE;
   float hd = gHead; // fur() always runs just before this
   vec3 q = mx(p);

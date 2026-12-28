@@ -50,7 +50,7 @@ try {
     gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
     gl.useProgram(fin); gl.uniform1f(gl.getUniformLocation(fin, "uN"), N); gl.drawArrays(gl.TRIANGLES, 0, 3);
     const save = async (c, name, type, ql) => fetch("/save/" + name, { method: "POST", body: await new Promise(r => c.toBlob(r, type, ql)) });
-    if (scale === 1 && !q.get("preview")) await save(cv, m.name + ".webp", "image/webp", 0.84);
+    if (scale === 1 && !q.get("preview")) await save(cv, (m.dir || "NightNight/art") + "/" + m.name + ".webp", "image/webp", 0.84);
     // A flattened copy for checking the look
     const pv = document.createElement("canvas"); pv.width = cv.width; pv.height = cv.height; const g = pv.getContext("2d");
     g.fillStyle = "#5d5a86"; g.fillRect(0, 0, pv.width, pv.height); g.drawImage(cv, 0, 0); await save(pv, m.name + ".preview.jpg", "image/jpeg", 0.9);

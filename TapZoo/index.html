@@ -73,6 +73,7 @@
     }
     #play span { display: block; font-size: 54px; line-height: 1; margin-bottom: 2px; }
     @keyframes breathe { 50% { transform: scale(1.06); } }
+    #play span::before { content: ""; display: inline-block; margin-left: 10px; border: solid transparent; border-width: 19px 0 19px 32px; border-left-color: #fff; }
     .opts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 22px 0 14px; }
     .opts label {
       display: flex; align-items: center; gap: 6px;
@@ -84,6 +85,10 @@
     .tips { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; line-height: 1.45; text-align: left; }
     .tips li { margin-top: 6px; padding-left: 20px; position: relative; }
     .tips li::before { content: "•"; position: absolute; left: 6px; }
+    .crew { display: flex; justify-content: center; margin: -14px 0 2px; }
+    .crew i { width: 104px; height: 104px; margin: 0 -8px; background-size: 300% 100%; background-position: 0 0; animation: sway 3s ease-in-out infinite; transform-origin: 50% 100%; }
+    .crew i:nth-child(2) { animation-delay: -1s; } .crew i:nth-child(3) { animation-delay: -2s; }
+    @keyframes sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
     .home { display: inline-block; margin-top: 14px; color: var(--muted); font-size: 14px; }
   </style>
 </head>
@@ -92,9 +97,10 @@
 
   <div id="start">
     <div class="panel">
+      <div class="crew"><i style="background-image: url(../resources/plush/zoo-lion.webp)"></i><i style="background-image: url(../resources/plush/zoo-elephant.webp)"></i><i style="background-image: url(../resources/plush/zoo-frog.webp)"></i></div>
       <h1>Tap Tap Zoo</h1>
       <p class="sub">Tap, click, or bang on the keys!</p>
-      <button id="play" aria-label="Start playing"><span>▶</span>Play</button>
+      <button id="play" aria-label="Start playing"><span></span>Play</button>
       <div class="opts">
         <label><input type="checkbox" id="optSound" checked> Music</label>
         <label><input type="checkbox" id="optVoice" checked> Animal voices</label>
@@ -109,31 +115,35 @@
     </div>
   </div>
 
+<script src="../resources/plush/plush.js"></script>
 <script>
 (() => {
   "use strict";
 
   // ---------- Content ----------
-  // [emoji, name, what it says]
+  // [art, name, what it says]
   const ANIMALS = [
-    ["🐶", "dog", "woof woof"], ["🐱", "cat", "meow"], ["🐮", "cow", "moo"],
-    ["🐷", "pig", "oink oink"], ["🦆", "duck", "quack quack"], ["🐸", "frog", "ribbit"],
-    ["🦁", "lion", "roar"], ["🐑", "sheep", "baa"], ["🐴", "horse", "neigh"],
-    ["🐔", "chicken", "bawk bawk"], ["🦉", "owl", "hoo hoo"], ["🐝", "bee", "buzz"],
-    ["🐵", "monkey", "ooh ooh ah ah"], ["🐘", "elephant", null], ["🐟", "fish", null],
-    ["🐰", "bunny", null], ["🐧", "penguin", null], ["🐢", "turtle", null],
-    ["🐳", "whale", null], ["🦋", "butterfly", null], ["🐻", "bear", null],
-    ["🐯", "tiger", null], ["🦒", "giraffe", null], ["🐙", "octopus", null],
+    ["puppy", "dog", "woof woof"], ["cat", "cat", "meow"], ["cow", "cow", "moo"],
+    ["pig", "pig", "oink oink"], ["duck", "duck", "quack quack"], ["frog", "frog", "ribbit"],
+    ["lion", "lion", "roar"], ["lamb", "sheep", "baa"], ["horse", "horse", "neigh"],
+    ["chicken", "chicken", "bawk bawk"], ["owl", "owl", "hoo hoo"], ["bee", "bee", "buzz"],
+    ["monkey", "monkey", "ooh ooh ah ah"], ["elephant", "elephant", null], ["fish", "fish", null],
+    ["bunny", "bunny", null], ["penguin", "penguin", null], ["turtle", "turtle", null],
+    ["whale", "whale", null], ["butterfly", "butterfly", null], ["bear", "bear", null],
+    ["tiger", "tiger", null], ["giraffe", "giraffe", null], ["octopus", "octopus", null],
   ];
   const byName = n => ANIMALS.find(a => a[1] === n);
   // Letter keys show an animal that starts with that letter, when there is one
   const LETTERS = {
-    a: ["🐜", "ant", null], b: byName("bear"), c: byName("cat"), d: byName("dog"),
+    a: ["ant", "ant", null], b: byName("bear"), c: byName("cat"), d: byName("dog"),
     e: byName("elephant"), f: byName("frog"), g: byName("giraffe"), h: byName("horse"),
-    k: ["🐨", "koala", null], l: byName("lion"), m: byName("monkey"), o: byName("owl"),
-    p: byName("pig"), r: ["🐰", "rabbit", null], s: byName("sheep"), t: byName("turtle"),
-    u: ["🦄", "unicorn", null], w: byName("whale"), z: ["🦓", "zebra", null],
+    k: ["koala", "koala", null], l: byName("lion"), m: byName("monkey"), o: byName("owl"),
+    p: byName("pig"), r: ["bunny", "rabbit", null], s: byName("sheep"), t: byName("turtle"),
+    u: ["unicorn", "unicorn", null], w: byName("whale"), z: ["zebra", "zebra", null],
   };
+  // Toys share the sheets in resources/plush, which are named after how they look
+  const sheet = a => "zoo-" + a[0];
+  Plush.loadAll(["lawn", "hills", "garden", "sky", "puffs", ...new Set(ANIMALS.concat(Object.values(LETTERS)).map(sheet))]);
   const DAY = ["#ff6b8b", "#ffa94d", "#ffd43b", "#69db7c", "#4dabf7", "#9775fa", "#f783ac", "#38d9a9"];
   const NIGHT = ["#c9728a", "#c99060", "#c9b45c", "#6fae80", "#5f93c4", "#8f7cc9", "#c47ea0", "#56b09a"];
 
@@ -166,22 +176,6 @@
   }
   window.addEventListener("resize", resize);
   resize();
-
-  // Emoji are drawn once to an offscreen canvas, then reused
-  const emojiCache = new Map();
-  function emojiImage(e) {
-    let img = emojiCache.get(e);
-    if (!img) {
-      img = document.createElement("canvas");
-      img.width = img.height = 256;
-      const g = img.getContext("2d");
-      g.font = '200px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-      g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(e, 128, 140);
-      emojiCache.set(e, img);
-    }
-    return img;
-  }
 
   // ---------- Sound ----------
   let audio = null, master = null;
@@ -305,17 +299,20 @@
 
   function spawnAnimal(x, y, animal, letter) {
     if (!animal) {
-      do { animal = pick(ANIMALS); } while (animal === lastAnimal);
+      // Until everyone has loaded, pick from the friends who are here
+      const here = ANIMALS.filter(a => Plush.ready(sheet(a)));
+      const from = here.length > 1 ? here : ANIMALS;
+      do { animal = pick(from); } while (animal === lastAnimal);
     }
     lastAnimal = animal;
     const size = rand(130, 180) * UNIT;
     // Keep it fully on screen
-    x = Math.max(size / 2, Math.min(W - size / 2, x));
-    y = Math.max(size / 2, Math.min(H - size / 2, y));
+    x = Math.max(size * 0.66, Math.min(W - size * 0.66, x));
+    y = Math.max(size * 0.62, Math.min(H - size * 0.62, y));
     animals.push({
       a: animal, x, y, size, letter,
       s: 0, sv: 0, rot: rand(-0.3, 0.3), rv: 0,
-      age: 0, life: 7, bob: rand(0, 6.28),
+      age: 0, life: 7, bob: rand(0, 6.28), happy: 1.1, blink: rand(1.5, 3),
     });
     while (animals.length > 10) animals.shift();
     burst(x, y, 18);
@@ -330,7 +327,7 @@
       const ang = rand(0, Math.PI * 2), sp = rand(150, 420) * UNIT;
       particles.push({
         x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 120 * UNIT,
-        size: rand(8, 18) * UNIT, color: pick(cols), shape: Math.floor(rand(0, 3)),
+        size: rand(9, 19) * UNIT, color: Math.floor(rand(0, Plush.PUFF_COLORS)), shape: Math.floor(rand(0, 3)),
         rot: rand(0, 6.28), rv: rand(-6, 6), age: 0, life: rand(0.8, 1.4),
       });
     }
@@ -343,7 +340,7 @@
   }
 
   function boop(an) {
-    an.sv += 7; an.rv += rand(-8, 8);
+    an.sv += 7; an.rv += rand(-8, 8); an.happy = 1.1;
     an.age = Math.min(an.age, 2); // tapping keeps a friend around longer
     boing();
     say(an.a[1], phrase(an.a));
@@ -381,7 +378,7 @@
     // Mouse leaves a trail just by moving; fingers leave one while touching
     if (e.pointerType !== "mouse" && e.pressure === 0) return;
     if (exitHold && exitHold.id === e.pointerId && !(e.clientX > W - EXIT_ZONE && e.clientY < EXIT_ZONE)) exitHold = null;
-    sparkles.push({ x: e.clientX, y: e.clientY, age: 0, color: pick(palette()), size: rand(8, 16) * UNIT });
+    sparkles.push({ x: e.clientX, y: e.clientY, age: 0, color: Math.floor(rand(0, Plush.PUFF_COLORS)), size: rand(9, 17) * UNIT });
     if (sparkles.length > 160) sparkles.shift();
     const now = performance.now();
     if (now - lastChime > 140) {
@@ -454,38 +451,47 @@
   });
 
   // ---------- Drawing ----------
-  function drawShape(shape, size) {
-    ctx.beginPath();
-    if (shape === 0) ctx.arc(0, 0, size, 0, Math.PI * 2);
-    else if (shape === 1) {
-      for (let i = 0; i < 10; i++) {
-        const r = i % 2 ? size * 0.45 : size, a = (i * Math.PI) / 5 - Math.PI / 2;
-        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      ctx.closePath();
-    } else {
-      // heart
-      const s = size * 0.9;
-      ctx.moveTo(0, s * 0.9);
-      ctx.bezierCurveTo(-s * 1.4, -s * 0.1, -s * 0.6, -s * 1.1, 0, -s * 0.4);
-      ctx.bezierCurveTo(s * 0.6, -s * 1.1, s * 1.4, -s * 0.1, 0, s * 0.9);
-    }
-    ctx.fill();
+  // A shiny soap bubble in each color, painted once and reused
+  const bubbleArt = new Map();
+  function bubbleImage(color) {
+    let c = bubbleArt.get(color);
+    if (c) return c;
+    let g;
+    [c, g] = Plush.blank(240, 240);
+    const disc = fill => { g.fillStyle = fill; g.beginPath(); g.arc(120, 120, 116, 0, Math.PI * 2); g.fill(); };
+    const glow = (x, y, r0, r1, ...stops) => { const f = g.createRadialGradient(x, y, r0, x, y, r1); stops.forEach(([k, v]) => f.addColorStop(k, v)); return f; };
+    disc(glow(120, 120, 40, 116, [0, "rgba(255,255,255,.10)"], [0.7, color + "40"], [0.94, color + "b0"], [1, color + "70"]));
+    disc(glow(165, 175, 0, 90, [0, "rgba(255,255,255,.35)"], [1, "rgba(255,255,255,0)"]));
+    disc(glow(60, 150, 0, 80, [0, "rgba(140,220,255,.3)"], [1, "rgba(140,220,255,0)"]));
+    g.translate(78, 70); g.rotate(-0.7);
+    g.fillStyle = glow(0, 0, 0, 34, [0, "rgba(255,255,255,.95)"], [0.5, "rgba(255,255,255,.75)"], [1, "rgba(255,255,255,0)"]);
+    g.scale(1, 0.6); g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fill();
+    bubbleArt.set(color, c);
+    return c;
   }
 
-  let hue = 20;
+  let hue = 200, clock = 0;
   function background(dt) {
     hue = (hue + dt * 4) % 360; // very slow, calm color drift
     const night = opt.night.checked;
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, night ? `hsl(${hue}, 35%, 14%)` : `hsl(${hue}, 90%, 93%)`);
-    g.addColorStop(1, night ? `hsl(${(hue + 60) % 360}, 35%, 20%)` : `hsl(${(hue + 60) % 360}, 90%, 88%)`);
+    clock += dt;
+    const backY = H * 0.72, g = ctx.createLinearGradient(0, 0, W * 0.3, backY);
+    g.addColorStop(0, night ? `hsl(${hue}, 35%, 14%)` : `hsl(${hue}, 85%, 82%)`);
+    g.addColorStop(1, night ? `hsl(${(hue + 60) % 360}, 35%, 20%)` : `hsl(${(hue + 60) % 360}, 90%, 95%)`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    Plush.sky(ctx, W, H, DPR, UNIT, night, dt, clock);
+    Plush.meadow(ctx, W, H, DPR, backY, UNIT, night);
   }
 
   let last = performance.now(), bubbleTimer = 0;
+  // 60 frames a second is plenty; faster screens would just heat up the GPU
+  const FRAME = 1000 / 60;
+  let due = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
+    if (now < due - 3) return;
+    due = Math.max(due + FRAME, now);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     background(dt);
@@ -501,12 +507,7 @@
       b.y -= b.vy * dt; b.wob += dt * 1.5;
       const x = b.x + Math.sin(b.wob) * 14 * UNIT;
       if (b.y < -b.r * 2) { bubbles.splice(i, 1); continue; }
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = b.color;
-      ctx.beginPath(); ctx.arc(x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.18, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(bubbleImage(b.color), x - b.r, b.y - b.r, b.r * 2, b.r * 2);
       b.drawX = x;
     }
     ctx.globalAlpha = 1;
@@ -518,9 +519,8 @@
       if (s.age > 0.7) { sparkles.splice(i, 1); continue; }
       const k = 1 - s.age / 0.7;
       ctx.globalAlpha = k;
-      ctx.fillStyle = s.color;
       ctx.save(); ctx.translate(s.x, s.y - s.age * 30 * UNIT); ctx.rotate(s.age * 4);
-      drawShape(1, s.size * k);
+      Plush.puff(ctx, 1, s.color, s.size * k, false);
       ctx.restore();
     }
 
@@ -538,7 +538,8 @@
 
     // Animals
     for (let i = animals.length - 1; i >= 0; i--) {
-      const an = animals[i];
+      const an = animals[i], art = sheet(an.a);
+      if (!Plush.ready(art) && (an.wait = (an.wait || 0) + dt) < 8) continue; // still loading
       an.age += dt;
       if (an.age > an.life) { animals.splice(i, 1); continue; }
       // Springy pop-in / boop
@@ -547,6 +548,8 @@
       an.rv += -an.rot * 60 * dt - an.rv * 6 * dt;
       an.rot += an.rv * dt;
       an.bob += dt * 2.2;
+      an.happy -= dt; an.blink -= dt;
+      if (an.blink < -0.15) an.blink = rand(1.5, 3.5);
       const fade = an.age > an.life - 1 ? an.life - an.age : 1;
       const drift = an.age > an.life - 1 ? (1 - fade) * 80 * UNIT : 0;
       ctx.globalAlpha = Math.max(0, fade);
@@ -554,12 +557,13 @@
       ctx.translate(an.x, an.y + Math.sin(an.bob) * 6 * UNIT - drift);
       ctx.rotate(an.rot + Math.sin(an.bob * 0.7) * 0.06);
       const s = an.size * Math.max(0, an.s);
-      ctx.drawImage(emojiImage(an.a[0]), -s / 2, -s / 2, s, s);
+      const w = s * 1.4, face = an.happy > 0 ? 2 : an.blink < 0 ? 1 : 0;
+      Plush.draw(ctx, art, face, -w / 2, -w / 2, w, false, 252 * UNIT * DPR);
       if (an.letter) {
         ctx.font = `800 ${Math.round(s * 0.32)}px "Baloo 2", sans-serif`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.lineWidth = s * 0.05; ctx.strokeStyle = "#fff"; ctx.fillStyle = "#2b2d42";
-        ctx.strokeText(an.letter, 0, s * 0.62); ctx.fillText(an.letter, 0, s * 0.62);
+        ctx.strokeText(an.letter, 0, s * 0.72); ctx.fillText(an.letter, 0, s * 0.72);
       }
       ctx.restore();
     }
@@ -572,9 +576,8 @@
       p.vy += 600 * UNIT * dt; p.vx *= 1 - 1.5 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.rv * dt;
       ctx.globalAlpha = 1 - p.age / p.life;
-      ctx.fillStyle = p.color;
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-      drawShape(p.shape, p.size);
+      Plush.puff(ctx, p.shape, p.color, p.size, opt.night.checked);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -595,8 +598,6 @@
         if (exitHold.t >= EXIT_HOLD) stop();
       }
     }
-
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();
