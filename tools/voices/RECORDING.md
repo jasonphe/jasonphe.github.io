@@ -4,7 +4,7 @@ One take per game: read the lines top to bottom, with about a second of silence 
 Keep pauses inside a line short, so the split doesn't land there. If you flub one, pause and say
 it again, and note which line it was. Any format works (M4A from the phone is fine).
 
-Lines you've already recorded are left out, and Fetch! is done. That leaves 162 lines.
+Lines you've already recorded are left out, and Fetch! is done. That leaves 178 lines.
 
 ## Shape Sorter (42 lines)
 
@@ -165,6 +165,29 @@ Its 12 animal lines ("The dog says woof woof!" through "A panda!") are the same 
 | # | Line | File |
 |---|---|---|
 | 1 | Let's blow up balloons! | `let-s-blow-up-balloons.mp3` |
+
+## Night Night, Animals (16 lines)
+
+Soft and sleepy, nearly a whisper, except the last two.
+
+| # | Line | File |
+|---|---|---|
+| 1 | Time for bed! | `time-for-bed.mp3` |
+| 2 | Night night, bunny. | `night-night-bunny.mp3` |
+| 3 | Night night, bear. | `night-night-bear.mp3` |
+| 4 | Night night, kitty. | `night-night-kitty.mp3` |
+| 5 | Night night, puppy. | `night-night-puppy.mp3` |
+| 6 | Night night, piggy. | `night-night-piggy.mp3` |
+| 7 | Night night, lamb. | `night-night-lamb.mp3` |
+| 8 | Night night, elephant. | `night-night-elephant.mp3` |
+| 9 | Night night, cow. | `night-night-cow.mp3` |
+| 10 | Night night, duck. | `night-night-duck.mp3` |
+| 11 | Peekaboo! | `peekaboo.mp3` |
+| 12 | Shh. | `shh.mp3` |
+| 13 | Good night, moon. | `good-night-moon.mp3` |
+| 14 | Good night, everybody. | `good-night-everybody.mp3` |
+| 15 | Good morning! | `good-morning.mp3` |
+| 16 | Wake up, everybody! | `wake-up-everybody.mp3` |
 
 ## Tap Tap Zoo (17 lines)
 

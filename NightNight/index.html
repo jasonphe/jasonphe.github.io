@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Night Night, Animals</title>
+  <meta name="description" content="A toddler toy: tap the sleepy plush animals to tuck them into bed, then the moon comes up.">
+  <link rel="icon" href="../favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #3a3f73;
+      color: #fff6e6;
+      font-family: "Fredoka", system-ui, sans-serif;
+      /* Stop long-press menus, text selection, pinch zoom and double-tap zoom */
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #start {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      overflow-y: auto;
+      touch-action: pan-y;
+      background: radial-gradient(circle at 50% 40%, rgba(38, 42, 92, .72), rgba(24, 26, 66, .92));
+    }
+    #start.hidden { display: none; }
+    .panel { width: min(440px, 100%); text-align: center; }
+    h1 { margin: 0; font-size: clamp(38px, 10vw, 54px); line-height: 1.05; font-weight: 600; text-wrap: balance; }
+    .sub { margin: 8px 0 20px; font-size: 18px; color: #cfd2f5; }
+    #play {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      min-height: 72px;
+      padding: 0 40px;
+      border: 0;
+      border-radius: 999px;
+      background: #ffd977;
+      color: #3b2f55;
+      font: 600 28px "Fredoka", system-ui, sans-serif;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #d9a63e, 0 16px 34px rgba(0, 0, 0, .3);
+      touch-action: manipulation;
+    }
+    #play:active { transform: translateY(4px); box-shadow: 0 2px 0 #d9a63e, 0 8px 18px rgba(0, 0, 0, .3); }
+    #play:disabled { opacity: .6; cursor: default; }
+    #play svg { width: 24px; height: 24px; }
+    :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .opts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 24px 0 16px; }
+    .opts label {
+      display: flex; align-items: center; gap: 8px;
+      min-height: 44px; padding: 0 14px; border-radius: 999px;
+      background: rgba(255, 255, 255, .12);
+      font-size: 16px; cursor: pointer;
+    }
+    .opts input { width: 18px; height: 18px; margin: 0; accent-color: #ffd977; }
+    .tips { margin: 0 auto; padding: 0; list-style: none; max-width: 390px; color: #cfd2f5; font-size: 15px; line-height: 1.45; text-align: left; }
+    .tips li + li { margin-top: 6px; }
+    .tips b { color: #fff6e6; font-weight: 600; }
+    .home { display: inline-block; margin-top: 16px; padding: 8px; color: #cfd2f5; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="start">
+    <div class="panel">
+      <h1>Night Night, Animals</h1>
+      <p class="sub">Tap a sleepy friend to tuck them in.</p>
+      <button id="play" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5v15a1.5 1.5 0 0 0 2.3 1.3l11.6-7.5a1.5 1.5 0 0 0 0-2.6L8.300 3.200A1.500 1.500 0 0 0 6 4.500z" fill="currentColor"/></svg>
+        <span id="playText">Loading</span>
+      </button>
+      <div class="opts">
+        <label><input type="checkbox" id="optSound" checked> Sounds</label>
+        <label><input type="checkbox" id="optVoice" checked> Voice</label>
+        <label><input type="checkbox" id="optMorning" checked> Morning comes back</label>
+      </div>
+      <ul class="tips">
+        <li><b>Tap an animal</b> and it yawns, snuggles down and snores. Tap a sleeper for a peekaboo.</li>
+        <li>When all three are asleep, the moon comes up. Try tapping the moon, the lamp and the toys too.</li>
+        <li>For real bedtime, turn off <b>Morning comes back</b>, and it stays night at the end.</li>
+        <li>To leave, <b>hold the top-right corner</b> for 2 seconds.</li>
+      </ul>
+      <a class="home" href="../">← Back to Jason's site</a>
+    </div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const TAU = Math.PI * 2;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // ---------- Content ----------
+  // Everything in art/ is rendered by tools/plush. Distances here are in "toy units":
+  // a head is about 2 wide, and each bed's origin is the middle of its mattress.
+  const ANIMALS = [
+    { id: "bunny", name: "bunny", pitch: 1.5, nose: [0.13, -0.22] },
+    { id: "bear", name: "bear", pitch: 0.6, nose: [0.2, -0.16] },
+    { id: "cat", name: "kitty", pitch: 1.3, nose: [0.13, -0.2] },
+    { id: "puppy", name: "puppy", pitch: 1.1, nose: [0.2, -0.16] },
+    { id: "pig", name: "piggy", pitch: 0.95, nose: [0.25, -0.2] },
+    { id: "lamb", name: "lamb", pitch: 1.2, nose: [0.13, -0.24] },
+    { id: "elephant", name: "elephant", pitch: 0.7, nose: [0.62, -0.92] },
+    { id: "cow", name: "cow", pitch: 0.65, nose: [0.3, -0.26] },
+    { id: "duck", name: "duck", pitch: 1.4, nose: [0.25, -0.2] },
+  ];
+  // Cells in each animal's sheet, and the box each covers: [center x, center y, half size]
+  const OPEN = 0, SLEEPY = 1, CLOSED = 2, HAPPY = 3, YAWN1 = 4, YAWN2 = 5, BODY = 6, PAWS = 7;
+  const HEAD_BOX = [0, 0.42, 2, 2], BODY_BOX = [0, -1.75, 2, 2], PAW_BOX = [0, 0, 2, 2];
+  const SHEETS = { // columns, rows
+    beds: [2, 3], quilts: [2, 2], sky: [4, 1], window: [1, 1], lamp: [1, 1], rug: [1, 1], toys: [2, 1],
+  };
+  const AWAKE_Y = 1.95, ASLEEP_Y = 1.22, HIDDEN_Y = -2.9; // where the head's center goes
+  const QUILT_DOWN = 0.02, QUILT_UP = 0.46;
+
+  // ---------- Settings ----------
+  const $ = id => document.getElementById(id);
+  const opt = { sound: $("optSound"), voice: $("optVoice"), morning: $("optMorning") };
+  try {
+    const saved = JSON.parse(localStorage.getItem("nightnight") || "null");
+    if (saved) for (const k in opt) if (k in saved) opt[k].checked = saved[k];
+  } catch (e) {}
+  const saveOpts = () => {
+    const o = {};
+    for (const k in opt) o[k] = opt[k].checked;
+    try { localStorage.setItem("nightnight", JSON.stringify(o)); } catch (e) {}
+  };
+  for (const k in opt) opt[k].addEventListener("change", saveOpts);
+
+  // ---------- Art ----------
+  const art = {}; // name -> { day, night, cols, rows }
+  function load(name, [cols, rows]) {
+    return new Promise((ok, fail) => {
+      const img = new Image();
+      img.onload = () => { art[name] = { day: img, night: null, cols, rows, w: img.width / cols, h: img.height / rows }; ok(); };
+      // Try a few times before giving up, for patchy Wi-Fi
+      let tries = 0;
+      img.onerror = () => {
+        if (++tries > 4) return fail(new Error("Couldn't load " + name));
+        setTimeout(() => { img.src = `art/${name}.webp?retry=${tries}`; }, 400 * tries);
+      };
+      img.src = `art/${name}.webp`;
+    });
+  }
+  // A moonlit copy of a sheet, made the first time it's needed
+  function nightOf(a) {
+    if (a.night) return a.night;
+    const c = document.createElement("canvas");
+    c.width = a.day.width; c.height = a.day.height;
+    const g = c.getContext("2d");
+    g.drawImage(a.day, 0, 0);
+    moonlight(g, c.width, c.height);
+    g.globalCompositeOperation = "destination-in";
+    g.drawImage(a.day, 0, 0);
+    return (a.night = c);
+  }
+  function moonlight(g, w, h, tint = "#8d97cc") {
+    g.globalCompositeOperation = "multiply";
+    g.fillStyle = tint; g.fillRect(0, 0, w, h);
+  }
+
+  let dark = 0; // 0 lamplight, 1 moonlight
+  // Draws one cell of a sheet so its box lands at (0, 0) of the current toy-unit space (y up)
+  function sprite(name, cell, [cx, cy, hw, hh = hw], glow) {
+    const a = art[name], sx = (cell % a.cols) * a.w, sy = Math.floor(cell / a.cols) * a.h;
+    const put = img => ctx.drawImage(img, sx, sy, a.w, a.h, cx - hw, -cy - hh, hw * 2, hh * 2);
+    const d = glow ? 0 : dark;
+    if (d < 0.995) put(a.day);
+    if (d > 0.005) { const al = ctx.globalAlpha; ctx.globalAlpha = al * d; put(nightOf(a)); ctx.globalAlpha = al; }
+  }
+
+  // ---------- Room ----------
+  const canvas = $("c"), ctx = canvas.getContext("2d");
+  const room = document.createElement("canvas"), roomNight = document.createElement("canvas");
+  let W = 0, H = 0, DPR = 1, U = 1, floorY = 0;
+  let slots = [], win = {}, lamp = {}, rug = {}, toys = [], hangers = [];
+
+  function layout() {
+    U = clamp(Math.min(W, H) / 500, 0.7, 1.6);
+    if (W > H * 1.05) {
+      // Side by side: bed, bed, lamp, bed
+      const s = Math.min(W / 18.6, H / 6.9), x0 = W / 2 - 9.1 * s, y = H - Math.max(2.3 * s, H * 0.17);
+      slots = [2.75, 8.15, 15.45].map(x => ({ x: x0 + x * s, y, s }));
+      floorY = y + 0.55 * s;
+      lamp = { x: x0 + 11.8 * s, y: y - 0.15 * s, s: s * 0.8 };
+      const ws = Math.min(H * 0.6, s * 6.4) / 5;
+      win = { x: lamp.x - 0.1 * s, y: Math.max(ws * 2.35, y - 5.2 * s), s: ws };
+      rug = { x: W * 0.46, y: H - Math.max(0.55 * s, H * 0.05), s: s * 1.35 };
+      toys = [{ kind: 0, x: x0 + 5.45 * s, y: y + 1.55 * s, s: s * 0.62 }, { kind: 1, x: x0 + 17.45 * s, y: y + 1.55 * s, s: s * 0.62 }];
+      hangers = [[0.08, 2, 0.27], [0.205, 3, 0.17], [0.335, 2, 0.34], [0.445, 3, 0.13], [0.91, 2, 0.24]].map(([x, cell, y2]) => ({ x: W * x, y: H * y2, s: s * 0.68, cell }));
+    } else {
+      // Tall screens: two beds at the back, one up close with the lamp beside it
+      const s = Math.min(W / 10.9, H / 17), f = Math.min(W / 7.9, H / 12.4);
+      const yb = H * 0.545, yf = H - Math.max(2.05 * f, H * 0.09);
+      slots = [{ x: W / 2 - 2.72 * s, y: yb, s }, { x: W / 2 + 2.72 * s, y: yb, s }, { x: W / 2 - 1.05 * f, y: yf, s: f }];
+      floorY = yb + 0.5 * s;
+      lamp = { x: W / 2 + 2.85 * f, y: yf - 0.3 * f, s: f * 0.78 };
+      const ws = Math.min(W * 0.62, H * 0.33) / 5;
+      win = { x: W / 2, y: ws * 2.45 + H * 0.01, s: ws };
+      rug = { x: W * 0.45, y: yf + 1.35 * f, s: f * 1.15 };
+      toys = [{ kind: 0, x: W / 2 - 3.2 * f, y: yf + 1.42 * f, s: f * 0.55 }, { kind: 1, x: W / 2 + 2.95 * f, y: yf + 1.42 * f, s: f * 0.55 }];
+      hangers = [[0.08, 2, 0.15], [0.915, 3, 0.19]].map(([x, cell, y2]) => ({ x: W * x, y: H * y2, s: s * 0.52, cell }));
+    }
+    for (const t of toys) Object.assign(t, { hop: 0, hopV: 0, rot: 0, rotV: 0, dx: 0, vx: 0 });
+    for (const h of hangers) Object.assign(h, { a: 0, v: rand(-0.3, 0.3) });
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = room.width = roomNight.width = Math.round(W * DPR);
+    canvas.height = room.height = roomNight.height = Math.round(H * DPR);
+    ctx.imageSmoothingQuality = "high";
+    layout();
+    paintRoom();
+  }
+
+  function seeded(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+  function softShadow(g, x, y, rx, ry, a) {
+    g.save(); g.translate(x, y); g.scale(rx, ry);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, `rgba(50, 26, 40, ${a})`); gr.addColorStop(0.55, `rgba(50, 26, 40, ${a * 0.6})`); gr.addColorStop(1, "rgba(50, 26, 40, 0)");
+    g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+  }
+  function starPath(g, x, y, r, rot = 0) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.5 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    g.closePath();
+  }
+  function paintRoom() {
+    const g = room.getContext("2d"), rnd = seeded(41);
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // Wallpaper
+    let gr = g.createLinearGradient(0, 0, 0, floorY);
+    gr.addColorStop(0, "#7681bd"); gr.addColorStop(1, "#a59fd0");
+    g.fillStyle = gr; g.fillRect(0, 0, W, floorY);
+    const st = 58 * U;
+    for (let r = 0; r * st * 0.8 < floorY; r++) for (let c = -1; c * st < W + st; c++) {
+      const x = c * st + (r % 2) * st / 2 + 10, y = r * st * 0.8 + 14 * U;
+      g.fillStyle = "rgba(255, 244, 214, .2)";
+      if ((r + c) % 3) { g.beginPath(); g.arc(x, y, 2.2 * U, 0, TAU); g.fill(); } else { starPath(g, x, y, 6.5 * U, rnd() * 0.8); g.fill(); }
+    }
+    // Wainscot
+    const wh = Math.min(floorY * 0.2, 105 * U), wy = floorY - wh;
+    gr = g.createLinearGradient(0, wy, 0, floorY); gr.addColorStop(0, "#f3e8e4"); gr.addColorStop(1, "#d3c4d2");
+    g.fillStyle = gr; g.fillRect(0, wy, W, wh);
+    const bw = 34 * U;
+    for (let x = bw / 2; x < W; x += bw) {
+      g.fillStyle = "rgba(120, 95, 130, .22)"; g.fillRect(x, wy + 8 * U, 1.6 * U, wh);
+      g.fillStyle = "rgba(255, 255, 255, .5)"; g.fillRect(x + 1.6 * U, wy + 8 * U, 1.6 * U, wh);
+    }
+    g.fillStyle = "#fdf5ee"; g.fillRect(0, wy - 3 * U, W, 9 * U);
+    g.fillStyle = "rgba(90, 65, 105, .25)"; g.fillRect(0, wy + 6 * U, W, 3 * U);
+    g.fillStyle = "#fdf5ee"; g.fillRect(0, floorY - 12 * U, W, 12 * U);
+    // Floorboards, getting wider toward the front
+    gr = g.createLinearGradient(0, floorY, 0, H); gr.addColorStop(0, "#c08a62"); gr.addColorStop(1, "#dda878");
+    g.fillStyle = gr; g.fillRect(0, floorY, W, H - floorY);
+    for (let y = floorY, h = 13 * U, r = 0; y < H; y += h, h *= 1.22, r++) {
+      const w = h * 9;
+      for (let x = -rnd() * w; x < W; x += w) {
+        g.fillStyle = `rgba(${rnd() < 0.5 ? "120, 62, 40" : "255, 225, 180"}, ${rnd() * 0.13})`; g.fillRect(x, y, w, h);
+        g.fillStyle = "rgba(95, 48, 34, .3)"; g.fillRect(x, y, 1.5 * U, h);
+      }
+      g.fillStyle = "rgba(95, 48, 34, .3)"; g.fillRect(0, y, W, 1.5 * U);
+      g.fillStyle = "rgba(255, 235, 205, .22)"; g.fillRect(0, y + 1.5 * U, W, 1.5 * U);
+    }
+    gr = g.createLinearGradient(0, floorY, 0, floorY + 26 * U); gr.addColorStop(0, "rgba(60, 30, 40, .38)"); gr.addColorStop(1, "rgba(60, 30, 40, 0)");
+    g.fillStyle = gr; g.fillRect(0, floorY, W, 26 * U);
+    // Paper grain keeps the big flat areas from looking computer-made
+    for (let i = 0, n = W * H / 260; i < n; i++) { g.fillStyle = rnd() < 0.5 ? "rgba(255, 255, 255, .035)" : "rgba(40, 20, 50, .035)"; g.fillRect(rnd() * W, rnd() * H, 1.5 + rnd() * 2, 1.5 + rnd() * 2); }
+    if (art.rug) { const k = rug.s; g.imageSmoothingQuality = "high"; softShadow(g, rug.x, rug.y + 0.1 * k, 3.5 * k, 1.45 * k, 0.25); g.drawImage(art.rug.day, rug.x - 3.3 * k, rug.y - 1.32 * k, 6.6 * k, 2.64 * k); }
+    // Shadows under the furniture
+    softShadow(g, win.x + 6 * U, win.y + 14 * U, 2.8 * win.s, 2.5 * win.s, 0.22);
+    for (const b of slots) { softShadow(g, b.x + 0.35 * b.s, b.y - 0.4 * b.s, 3.3 * b.s, 3.1 * b.s, 0.3); softShadow(g, b.x + 0.1 * b.s, b.y + 1.75 * b.s, 3.1 * b.s, 0.55 * b.s, 0.55); }
+    softShadow(g, lamp.x + 0.1 * lamp.s, lamp.y + 2.25 * lamp.s, 1.7 * lamp.s, 0.4 * lamp.s, 0.5);
+    const n = roomNight.getContext("2d");
+    n.setTransform(1, 0, 0, 1, 0, 0); n.globalCompositeOperation = "source-over";
+    n.drawImage(room, 0, 0); moonlight(n, room.width, room.height, "#525c97"); // darker than the toys, so they stand out n.globalCompositeOperation = "source-over";
+  }
+
+  // ---------- Sound ----------
+  // Every sound is made from scratch here: little voices from a buzz pushed through
+  // mouth-shaped filters, and a music box for the lullaby, in a soft roomy echo.
+  let audio = null, out = null, noiseBuf = null;
+  function initAudio() {
+    if (audio) { if (audio.state === "suspended") audio.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audio = new AC();
+    const comp = audio.createDynamicsCompressor(), soft = audio.createBiquadFilter(), main = audio.createGain();
+    out = audio.createGain();
+    soft.type = "lowpass"; soft.frequency.value = 6500;
+    main.gain.value = 0.6;
+    out.connect(soft); soft.connect(main); main.connect(comp); comp.connect(audio.destination);
+    const len = Math.floor(audio.sampleRate * 1.3), ir = audio.createBuffer(2, len, audio.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    const verb = audio.createConvolver(), wet = audio.createGain();
+    verb.buffer = ir; wet.gain.value = 0.2; soft.connect(verb); verb.connect(wet); wet.connect(main);
+    noiseBuf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const soundOn = () => audio && opt.sound.checked;
+  // Glides a parameter through values spread evenly over dur
+  function glide(param, vals, t, dur) {
+    if (typeof vals === "number") { param.setValueAtTime(vals, t); return; }
+    param.setValueAtTime(vals[0], t);
+    for (let i = 1; i < vals.length; i++) param.linearRampToValueAtTime(vals[i], t + dur * i / (vals.length - 1));
+  }
+  function swell(g, t, dur, vol, attack, release) {
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol, t + Math.max(attack, dur - release));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+  }
+  // A little voice: pitch in Hz, mouth = [[frequency, sharpness, loudness]...], shake = [speed, depth]
+  function voice({ pitch, mouth, dur, vol = 0.5, at = 0, wave = "sawtooth", vib = null, shake = null, breath = 0, attack = 0.04, release = 0.1 }) {
+    if (!soundOn()) return;
+    const t = audio.currentTime + 0.01 + at, o = audio.createOscillator(), g = audio.createGain();
+    o.type = wave; glide(o.frequency, pitch, t, dur);
+    const lfo = (rate, depth, target) => { const l = audio.createOscillator(), a = audio.createGain(); l.frequency.value = rate; a.gain.value = depth; l.connect(a); a.connect(target); l.start(t); l.stop(t + dur); };
+    if (vib) lfo(vib[0], vib[1], o.frequency);
+    let src = o;
+    if (shake) { const s = audio.createGain(); s.gain.value = 1 - shake[1] / 2; lfo(shake[0], shake[1] / 2, s.gain); o.connect(s); src = s; }
+    let n = null;
+    if (breath) { n = audio.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const ng = audio.createGain(); ng.gain.value = breath; n.connect(ng); src.connect(g); n = [n, ng]; src.disconnect(g); }
+    for (const [f, q, a] of mouth) {
+      const b = audio.createBiquadFilter(), bg = audio.createGain();
+      b.type = "bandpass"; b.Q.value = q; glide(b.frequency, f, t, dur); bg.gain.value = a;
+      src.connect(b); if (n) n[1].connect(b); b.connect(bg); bg.connect(g);
+    }
+    swell(g, t, dur, vol, Math.min(attack, dur / 3), Math.min(release, dur / 2));
+    g.connect(out);
+    o.start(t); o.stop(t + dur + 0.02);
+    if (n) { n[0].start(t, Math.random() * 0.5); n[0].stop(t + dur + 0.02); }
+  }
+  function hush({ from, to = from, q = 1, dur, vol, at = 0, attack = 0.3 }) {
+    if (!soundOn()) return;
+    const t = audio.currentTime + at, n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    n.buffer = noiseBuf; n.loop = true; f.type = "bandpass"; f.Q.value = q; glide(f.frequency, [from, to], t, dur);
+    swell(g, t, dur, vol, dur * attack, dur * 0.5);
+    n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.02);
+  }
+  // One music box note: a pure tone with a bright, quickly fading ping on top
+  function ding(freq, { vol = 0.2, at = 0, dur = 1.5 } = {}) {
+    if (!soundOn()) return [];
+    const t = audio.currentTime + at;
+    return [[1, 1, 1], [2.001, 0.28, 0.6], [5.4, 0.12, 0.16]].map(([m, a, d]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = freq * m;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * a, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * d);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + dur * d + 0.02);
+      return o;
+    });
+  }
+  const CALLS = {
+    bunny: () => [0, 0.17].forEach((at, i) => voice({ pitch: [900, 1350 + i * 200, 1000], mouth: [[1400, 1, 1]], wave: "triangle", dur: 0.12, vol: 0.5, at })),
+    bear: () => voice({ pitch: [95, 125, 100, 80], mouth: [[[280, 480, 300], 2, 1.5], [[700, 950, 700], 3, 0.8]], shake: [23, 0.6], dur: 0.8, vol: 1.1 }),
+    cat: () => voice({ pitch: [480, 690, 650, 430], mouth: [[[500, 1150, 950, 500], 3, 1.2], [[2300, 2000, 1400, 1100], 5, 0.7]], vib: [6, 9], dur: 0.62, vol: 0.75, release: 0.2 }),
+    puppy: () => [0, 0.21].forEach(at => voice({ pitch: [420, 640, 330], mouth: [[[700, 1200, 600], 2, 1.3], [2100, 4, 0.4]], breath: 0.12, dur: 0.14, vol: 0.9, attack: 0.01, at })),
+    pig: () => [0, 0.24, 0.42].forEach((at, i) => voice({ pitch: [150, 210, 130], mouth: [[[500, 900, 600], 2, 1.2], [1700, 3, 0.5]], shake: [38, 0.9], breath: 0.5, dur: i ? 0.14 : 0.2, vol: 0.85, at })),
+    lamb: () => voice({ pitch: [350, 390, 370, 330], mouth: [[850, 3, 1.2], [1500, 4, 0.8], [2700, 5, 0.3]], shake: [8.5, 0.75], vib: [8.5, 14], dur: 0.85, vol: 0.75, release: 0.2 }),
+    elephant: () => { voice({ pitch: [310, 520, 700, 640, 480], mouth: [[900, 1.2, 1], [1800, 2, 0.8], [3000, 3, 0.4]], vib: [22, 26], breath: 0.15, dur: 0.85, vol: 0.5, release: 0.25 }); },
+    cow: () => voice({ pitch: [125, 165, 168, 150, 110], mouth: [[[240, 520, 560, 380, 260], 3, 1.6], [[700, 950, 900, 700], 4, 0.6]], vib: [5, 2.5], dur: 1.15, vol: 1.1, attack: 0.12, release: 0.35 }),
+    duck: () => [0, 0.19, 0.36].forEach((at, i) => voice({ pitch: [290 - i * 15, 250 - i * 15, 215], mouth: [[1150, 5, 1.3], [2300, 5, 1], [450, 2, 0.4]], dur: 0.13, vol: 0.85, attack: 0.012, at })),
+  };
+  function yawnSound(p) {
+    voice({ pitch: [230 * p, 380 * p, 400 * p, 300 * p, 170 * p], mouth: [[[380, 850, 950, 700, 350], 2.5, 1.2], [[1000, 1500, 1400, 1000], 4, 0.4]], breath: 0.1, wave: "triangle", vib: [5, 4], dur: 1.25, vol: 1, attack: 0.3, release: 0.45 });
+    hush({ from: 700, to: 1500, dur: 0.4, vol: 0.1 });
+  }
+  function giggle(p) {
+    for (let i = 0; i < 5; i++) voice({ pitch: [(640 - i * 28) * p, (520 - i * 28) * p], mouth: [[950, 2, 1], [2500, 4, 0.5]], breath: 0.15, wave: "triangle", dur: 0.085, vol: 0.85, at: i * 0.115 });
+  }
+  function snoreSound(p, quiet) {
+    const v = quiet ? 0.5 : 1;
+    hush({ from: 260 * p + 120, to: 420 * p + 160, q: 2.5, dur: 1.1, vol: 0.2 * v });
+    voice({ pitch: [72 * p + 25, 84 * p + 25], mouth: [[330, 2, 1]], shake: [24, 1], dur: 0.9, vol: 0.22 * v, attack: 0.4, release: 0.4 });
+  }
+  function whistle(p) { hush({ from: 1500, to: 800, q: 1.4, dur: 1.2, vol: 0.05 }); if (soundOn()) voice({ pitch: [760 * p, 520 * p], mouth: [[700, 0.7, 1]], wave: "sine", dur: 0.9, vol: 0.05, attack: 0.3, release: 0.5 }); }
+  const rustle = () => { hush({ from: 1800, to: 900, q: 0.5, dur: 0.55, vol: 0.22 }); hush({ from: 2600, to: 1500, q: 0.6, dur: 0.3, vol: 0.12, at: 0.28 }); };
+  const pop = () => voice({ pitch: [380, 980], mouth: [[800, 0.6, 1]], wave: "sine", dur: 0.07, vol: 0.5, attack: 0.005 });
+  const click = () => { hush({ from: 2600, q: 2, dur: 0.03, vol: 0.5, attack: 0.1 }); hush({ from: 1700, q: 2, dur: 0.03, vol: 0.4, at: 0.07, attack: 0.1 }); };
+  const thump = () => voice({ pitch: [170, 75], mouth: [[160, 0.7, 1.4]], wave: "sine", dur: 0.16, vol: 0.7, attack: 0.005 });
+  const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25, E5: 659.25, G5: 783.99 };
+  const chime = () => ding(pick([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.G4]) * 2, { vol: 0.1, dur: 1 });
+
+  // Brahms' lullaby, as [note, beats]
+  const SONG = ("E4 .5 E4 .5 G4 2 E4 .5 E4 .5 G4 2 E4 .5 G4 .5 C5 1 B4 1 A4 1 A4 1 G4 1 D4 .5 E4 .5 F4 1 D4 1 D4 .5 E4 .5 F4 2 D4 .5 F4 .5 B4 .5 A4 .5 G4 1 B4 1 C5 2 " +
+    "C4 .5 C4 .5 C5 2 A4 .5 F4 .5 G4 2 E4 .5 C4 .5 F4 1 G4 1 A4 1 G4 2 C4 .5 C4 .5 C5 2 A4 .5 F4 .5 G4 2 E4 .5 C4 .5 F4 1 E4 1 D4 1 C4 3").split(" ");
+  const BEAT = 0.66;
+  let songI = -1, songNext = 0, songPlays = 0;
+  function startSong() { songI = 0; songNext = time + 0.5; songPlays = 0; }
+  function updateSong() {
+    if (songI < 0 || time < songNext) return;
+    if (songI >= SONG.length) {
+      songPlays++;
+      // It winds down for good after three times through
+      if (opt.morning.checked || songPlays >= 3) { songI = -1; return; }
+      songI = 0; songNext = time + 2; return;
+    }
+    const f = NOTE[SONG[songI]], beats = +SONG[songI + 1];
+    ding(f * 2, { vol: 0.13 * (1 - songPlays * 0.25), dur: 1.9 });
+    if (beats >= 1) ding(f, { vol: 0.05, dur: 1.6 });
+    songNext = time + beats * BEAT * (1 + songPlays * 0.1); songI += 2;
+  }
+
+  // ---------- Voice ----------
+  // Voice lines are clips in voice/ (made by tools/voices/make_voices.py). Anything
+  // without a clip falls back to the browser's speech voice.
+  const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const voiceFiles = new Map(), voiceClips = new Map();
+  fetch("voice/lines.json").then(r => r.json()).then(list => {
+    for (const s of list) {
+      const p = fetch(`voice/${s}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
+      p.catch(() => {});
+      voiceFiles.set(s, p);
+    }
+  }).catch(() => {});
+  let busyUntil = 0, voiceSrc = null;
+  function say(text, important) {
+    if (!opt.voice.checked) return;
+    const now = performance.now(), s = slug(text);
+    if (!important && now < busyUntil) return;
+    if (!audio || !voiceFiles.has(s)) { if (voiceFiles.size) console.warn("No voice clip for:", text); return speak(text); }
+    if (!voiceClips.has(s)) {
+      // Safari only supports the callback form of decodeAudioData
+      voiceClips.set(s, voiceFiles.get(s).then(data => new Promise((ok, fail) => audio.decodeAudioData(data.slice(0), ok, fail))));
+    }
+    busyUntil = now + 700; // until the clip's real length is known
+    voiceClips.get(s).then(buf => {
+      if (performance.now() - now > 1500 || !opt.voice.checked || !playing) return;
+      if (voiceSrc) try { voiceSrc.stop(); } catch (e) {}
+      const src = audio.createBufferSource(), g = audio.createGain();
+      g.gain.value = 1; // clips are already near full volume
+      src.buffer = buf; src.connect(g); g.connect(audio.destination); src.start();
+      voiceSrc = src;
+      busyUntil = performance.now() + buf.duration * 1000 + 150;
+    }, () => speak(text));
+  }
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    busyUntil = performance.now() + 900;
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.8; u.pitch = 1.1; u.volume = 0.8;
+    speechSynthesis.speak(u);
+  }
+
+  // ---------- The animals ----------
+  let time = 0, playing = false, phase = "evening", phaseT = 0;
+  let pals = [], parts = [], queue = [];
+  let lampOn = true, lampGlow = 1, nightSky = 0, dawnSky = 0, sunY = 0, moonY = -1, moonPop = 0, shooting = null;
+
+  function makePal(kind, i, bedColor, quilt) {
+    return {
+      kind, slot: i, bedColor, quilt, state: "arrive", t: -0.35 * i - 0.2, y: HIDDEN_Y, vy: 0, q: QUILT_UP, tilt: 0, sq: 0, sqV: 0,
+      cell: OPEN, blink: rand(1, 4), callAt: time + rand(4, 9) + i * 3, breath: rand(0, TAU), side: i % 2 ? 1 : -1, bubble: 0, flags: {}, look: 0,
+    };
+  }
+  function nextPals() {
+    const old = pals.map(p => p.kind);
+    // The deck holds every animal once, so all nine turn up before anyone repeats
+    if (queue.length < 3) queue = shuffle(ANIMALS.filter(a => !old.includes(a))).concat(shuffle(old));
+    const trio = queue.splice(0, 3), beds = shuffle([0, 1, 2]), quilts = shuffle([0, 1, 2, 3]);
+    // Drop the moonlit copies of whoever's leaving, to save memory
+    for (const k of old) if (art[k.id] && !trio.includes(k)) art[k.id].night = null;
+    pals = trio.map((k, i) => makePal(k, i, beds[i], quilts[i]));
+  }
+  function setState(p, s) { p.state = s; p.t = 0; p.flags = {}; }
+  const once = (p, k) => p.flags[k] ? false : (p.flags[k] = true);
+  const isSleepy = p => p.state === "awake";
+
+  function headPos(p) { const b = slots[p.slot]; return { x: b.x, y: b.y - p.y * b.s, s: b.s }; }
+  function tapPal(p) {
+    p.sqV = -5;
+    const h = headPos(p);
+    if (p.state === "awake") {
+      setState(p, "yawn");
+      CALLS[p.kind.id]();
+      sparkle(h.x, h.y - 0.6 * h.s, 5, h.s);
+    } else if (p.state === "asleep") {
+      if (p.bubble > 0.1) { pop(); burstBubble(p); }
+      setState(p, "peek");
+      p.shy = !p.shy;
+    } else {
+      // Already doing something: a squish and a chime, so every tap still answers
+      chime();
+      sparkle(h.x, h.y - 0.6 * h.s, 3, h.s);
+    }
+  }
+
+  function updatePal(p, dt) {
+    p.t += dt;
+    let ty = AWAKE_Y, tq = QUILT_DOWN, tilt = 0, cell = OPEN, stretch = 0;
+    const T = p.t;
+    p.blink -= dt;
+    if (p.blink < 0) p.blink = rand(1.8, 4.5);
+    const blinking = p.blink < 0.13;
+    switch (p.state) {
+      case "arrive":
+        if (T < 0) { ty = HIDDEN_Y; tq = QUILT_UP; break; }
+        if (once(p, "up")) { rustle(); p.vy = 5; }
+        cell = T < 0.9 ? HAPPY : OPEN;
+        if (T > 1.1) setState(p, "awake");
+        break;
+      case "awake": {
+        const drowsy = Math.sin(time * 0.8 + p.slot * 2.1);
+        cell = blinking ? CLOSED : drowsy > 0.55 ? SLEEPY : OPEN;
+        ty += Math.sin(time * 1.9 + p.slot * 1.7) * 0.045 - (drowsy > 0.55 ? 0.08 : 0);
+        tilt = Math.sin(time * 1.1 + p.slot) * 0.05 + p.look;
+        // Now and then one calls out to be tapped
+        if (playing && phase === "evening" && time > p.callAt && performance.now() > busyUntil) {
+          p.callAt = time + rand(9, 15);
+          p.vy = 5.5; p.happyT = 0.7; CALLS[p.kind.id]();
+        }
+        if (p.happyT > 0) { p.happyT -= dt; cell = HAPPY; }
+        break;
+      }
+      case "yawn":
+        if (T < 0.75) { cell = HAPPY; if (once(p, "hop")) p.vy = 4.5; }
+        else if (T < 1.0) cell = SLEEPY;
+        else if (T < 1.2) cell = YAWN1;
+        else if (T < 2.0) { cell = YAWN2; stretch = Math.sin((T - 1.2) / 0.8 * Math.PI) * 0.09; tilt = -0.07 * p.side; ty += 0.12; }
+        else if (T < 2.2) cell = YAWN1;
+        else cell = SLEEPY;
+        if (T > 0.95 && once(p, "yawn")) yawnSound(p.kind.pitch);
+        if (T > 2.45) { setState(p, "settle"); rustle(); }
+        break;
+      case "settle":
+        cell = CLOSED; ty = ASLEEP_Y; tq = QUILT_UP; tilt = 0.1 * p.side;
+        if (T > 0.1 && once(p, "say")) say(`Night night, ${p.kind.name}.`, true);
+        if (T > 1.2) {
+          setState(p, "asleep"); p.breath = -1;
+          const n = pals.filter(o => o.state === "asleep").length;
+          [NOTE.C5, NOTE.E5, NOTE.G5].slice(0, n).forEach((f, i) => ding(f, { vol: 0.14, at: i * 0.18 }));
+          const h = headPos(p); hearts(h.x, h.y - h.s, h.s);
+        }
+        break;
+      case "asleep": {
+        cell = CLOSED; ty = ASLEEP_Y; tq = QUILT_UP; tilt = 0.1 * p.side;
+        const was = p.breath; p.breath += dt * 1.55;
+        const s = Math.sin(p.breath), night = phase === "night";
+        ty += s * 0.035; tq += s * 0.045; stretch = s * 0.012;
+        // The snore bubble fills on the way out and shrinks on the way in
+        p.bubble += ((0.5 + 0.5 * s) * (T > 0.6 ? 1 : 0) - p.bubble) * Math.min(1, dt * 6);
+        const crossed = a => Math.floor((was - a) / TAU) !== Math.floor((p.breath - a) / TAU);
+        if (playing && crossed(-Math.PI / 2) && (Math.floor(p.breath / TAU) + p.slot) % 2 === 0) { snoreSound(p.kind.pitch, night); zzz(p); }
+        if (playing && crossed(Math.PI / 2) && !night && (Math.floor(p.breath / TAU) + p.slot) % 2 === 0) whistle(p.kind.pitch);
+        break;
+      }
+      case "peek":
+        // Pops up, giggles, and dozes right off again
+        ty = T < 1.35 ? 1.8 : ASLEEP_Y; tq = T < 1.35 ? 0.3 : QUILT_UP;
+        cell = T < 0.3 ? OPEN : T < 1.2 ? HAPPY : T < 1.5 ? SLEEPY : CLOSED;
+        tilt = T < 1.35 ? Math.sin(T * 13) * 0.05 : 0.1 * p.side;
+        if (T > 0.05 && once(p, "up")) { p.vy = 4; rustle(); if (p.shy) say("Peekaboo!"); else if (phase === "night" && Math.random() < 0.5) say("Shh."); }
+        if (T > 0.35 && once(p, "tee")) { giggle(p.kind.pitch); }
+        if (T > 2.3) { setState(p, "asleep"); p.breath = -1; }
+        break;
+      case "wake":
+        if (T < 0) { cell = CLOSED; ty = ASLEEP_Y; tq = QUILT_UP; tilt = 0.1 * p.side; break; }
+        cell = T < 0.5 ? SLEEPY : T < 1.3 ? YAWN2 : T < 1.5 ? SLEEPY : HAPPY;
+        if (T > 0.45 && once(p, "yawn")) yawnSound(p.kind.pitch * 1.05);
+        if (T > 0.5 && T < 1.3) stretch = Math.sin((T - 0.5) / 0.8 * Math.PI) * 0.09;
+        if (T > 1.55 && once(p, "hop")) { p.vy = 7; CALLS[p.kind.id](); }
+        if (T > 2.2 && once(p, "hop2")) p.vy = 6;
+        if (T > 3.4) { ty = HIDDEN_Y; tq = QUILT_UP; if (once(p, "bye")) rustle(); }
+        if (T > 4.4) p.gone = true;
+        break;
+    }
+    if (p.state !== "asleep") p.bubble = Math.max(0, p.bubble - dt * 5);
+    p.look *= Math.exp(-dt * 1.2);
+    p.cell = cell;
+    const soft = p.state === "settle" || p.state === "asleep" || (p.state === "peek" && T > 1.35);
+    const k = soft ? 26 : 130, c = soft ? 9.5 : 13;
+    p.vy += ((ty - p.y) * k - p.vy * c) * dt; p.y += p.vy * dt;
+    p.q += (tq - p.q) * Math.min(1, dt * (soft ? 4 : 9));
+    p.tilt += (tilt - p.tilt) * Math.min(1, dt * 6);
+    p.sqV += (-p.sq * 260 - p.sqV * 12) * dt; p.sq += p.sqV * dt;
+    p.stretch = stretch;
+  }
+
+  function drawPal(p) {
+    const b = slots[p.slot];
+    ctx.save();
+    ctx.translate(b.x, b.y); ctx.scale(b.s, b.s);
+    const BED = [0, 0.6, 2.7, 2.5], id = p.kind.id;
+    sprite("beds", p.bedColor * 2, BED);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(-4, -8, 8, 8.95); ctx.clip(); // nothing shows below the footboard
+    const sy = 1 + p.stretch + p.sq * 0.6 + clamp(p.vy * 0.012, -0.06, 0.08), sx = 2 - sy;
+    // The body follows the head, but mostly stays under the covers
+    ctx.save(); ctx.translate(0, -p.y); ctx.scale(sx, sy); sprite(id, BODY, BODY_BOX); ctx.restore();
+    ctx.save(); ctx.translate(0, -p.y + 0.9); ctx.rotate(p.tilt); ctx.scale(sx, sy); ctx.translate(0, -0.9); sprite(id, p.cell, HEAD_BOX); ctx.restore();
+    ctx.save(); ctx.translate(0, -p.q); sprite("quilts", p.quilt, [0, -0.82, 2.3, 1.353]);
+    // Paws hold the blanket once it's up
+    const pk = ease((p.q - QUILT_DOWN) / (QUILT_UP - QUILT_DOWN) * 1.6 - 0.6);
+    if (pk > 0 && p.y > -0.5) { ctx.globalAlpha = Math.min(1, pk * 2); ctx.translate(0, 0.1 + (1 - pk) * 0.3); sprite(id, PAWS, PAW_BOX); }
+    ctx.restore();
+    ctx.restore();
+    sprite("beds", p.bedColor * 2 + 1, BED);
+    ctx.restore();
+  }
+  function bubblePos(p) {
+    const h = headPos(p), r = 0.33 * p.bubble * h.s, a = p.tilt, nx = p.kind.nose[0], ny = -p.kind.nose[1] - 0.9;
+    return { x: h.x + (nx * Math.cos(a) - ny * Math.sin(a)) * h.s + r * 0.95, y: h.y + (0.9 + nx * Math.sin(a) + ny * Math.cos(a)) * h.s + r * 0.35, r };
+  }
+  function drawBubble(p) {
+    if (p.bubble < 0.06) return;
+    const { x, y, r } = bubblePos(p);
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, "rgba(255, 255, 255, .28)"); g.addColorStop(0.7, "rgba(190, 220, 255, .22)"); g.addColorStop(0.92, "rgba(225, 205, 255, .55)"); g.addColorStop(1, "rgba(255, 255, 255, .7)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, .85)"; ctx.beginPath(); ctx.ellipse(x - r * 0.4, y - r * 0.45, r * 0.2, r * 0.12, -0.7, 0, TAU); ctx.fill();
+  }
+
+  // ---------- Little bits floating about ----------
+  function add(o) { if (parts.length < 140) parts.push(Object.assign({ t: 0, life: 1, vx: 0, vy: 0, rot: 0, rv: 0, g: 0 }, o)); }
+  function sparkle(x, y, n, s) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(1, 2.6) * s; add({ kind: "star", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - s, size: rand(0.1, 0.2) * s, life: rand(0.6, 1), rv: rand(-3, 3), color: pick(["#ffe08a", "#fff3cf", "#ffc9d8"]) }); } }
+  function hearts(x, y, s) { for (let i = 0; i < 4; i++) add({ kind: "heart", x: x + rand(-0.9, 0.9) * s, y: y + rand(-0.2, 0.4) * s, vy: -rand(0.7, 1.2) * s, size: rand(0.16, 0.26) * s, life: rand(1.2, 1.8), color: pick(["#ff9db5", "#ffc2cf"]), ph: rand(0, TAU) }); }
+  function zzz(p) { const h = headPos(p); add({ kind: "z", x: h.x + 0.95 * h.s, y: h.y - 0.75 * h.s, vx: 0.18 * h.s, vy: -0.55 * h.s, size: 0.62 * h.s, life: 2.6, ph: rand(0, TAU), color: "#fff6dd" }); }
+  function burstBubble(p) { const b = bubblePos(p); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; add({ kind: "dot", x: b.x + Math.cos(a) * b.r, y: b.y + Math.sin(a) * b.r, vx: Math.cos(a) * 60 * U, vy: Math.sin(a) * 60 * U, size: 2.6 * U, life: 0.4, color: "#e6f1ff" }); } p.bubble = 0; }
+  function drawParts(dt) {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.t += dt; if (p.t > p.life) { parts.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.rv * dt;
+      if (p.kind === "star") { p.vx *= Math.exp(-3 * dt); p.vy *= Math.exp(-3 * dt); }
+      const k = p.t / p.life, sway = p.ph === undefined ? 0 : Math.sin(p.t * 3 + p.ph) * p.size * 0.35;
+      ctx.globalAlpha = Math.min(1, k * 8) * Math.min(1, (1 - k) * 2.2);
+      ctx.fillStyle = p.color;
+      if (p.kind === "star") { starPath(ctx, p.x, p.y, p.size * (1 - k * 0.4), p.rot); ctx.fill(); }
+      else if (p.kind === "dot") { ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill(); }
+      else if (p.kind === "heart") {
+        const s = p.size, x = p.x + sway, y = p.y;
+        ctx.beginPath(); ctx.moveTo(x, y + s * 0.8); ctx.bezierCurveTo(x - s * 1.5, y - s * 0.2, x - s * 0.7, y - s * 1.2, x, y - s * 0.35); ctx.bezierCurveTo(x + s * 0.7, y - s * 1.2, x + s * 1.5, y - s * 0.2, x, y + s * 0.8); ctx.fill();
+      } else {
+        ctx.save(); ctx.translate(p.x + sway, p.y); ctx.rotate(Math.sin(p.t * 2 + p.ph) * 0.2);
+        const s = p.size * (0.45 + 0.55 * k) * 0.36;
+        ctx.strokeStyle = p.color; ctx.lineWidth = s * 0.5; ctx.lineCap = ctx.lineJoin = "round";
+        ctx.beginPath(); ctx.moveTo(-s, -s); ctx.lineTo(s, -s); ctx.lineTo(-s, s); ctx.lineTo(s, s); ctx.stroke(); ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- Window, lamp and toys ----------
+  const mix = (a, b, k) => a.map((v, i) => Math.round(lerp(v, b[i], k)));
+  const rgb = a => `rgb(${a.join(",")})`;
+  const skyStars = (() => { const r = seeded(9); return Array.from({ length: 26 }, () => [r() * 2.4 - 1.2, r() * 2.5 - 1.3, 0.018 + r() * 0.03, r() * 6]); })();
+  function drawWindow(dt) {
+    ctx.save();
+    ctx.translate(win.x, win.y); ctx.scale(win.s, win.s);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, -0.15, 1.26, Math.PI, 0); ctx.lineTo(1.26, 1.5); ctx.lineTo(-1.26, 1.5); ctx.closePath(); ctx.clip();
+    const g = ctx.createLinearGradient(0, -1.4, 0, 1.5);
+    const top = mix(mix([122, 132, 205], [24, 30, 84], nightSky), [126, 196, 240], dawnSky), low = mix(mix([255, 186, 150], [74, 82, 158], nightSky), [255, 226, 196], dawnSky);
+    g.addColorStop(0, rgb(top)); g.addColorStop(1, rgb(low));
+    ctx.fillStyle = g; ctx.fillRect(-1.5, -1.6, 3, 3.2);
+    for (const [x, y, r, ph] of skyStars) { ctx.globalAlpha = nightSky * (1 - dawnSky) * (0.55 + 0.45 * Math.sin(time * 1.7 + ph)); ctx.fillStyle = "#fff4cf"; starPath(ctx, x, y, r * 1.6); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    if (shooting) {
+      shooting.t += dt;
+      const k = shooting.t / 0.8, x = lerp(1.2, -1, k) , y = lerp(-1.3, -0.1, k) + shooting.dy;
+      const tr = ctx.createLinearGradient(x, y, x + 0.8, y - 0.44); tr.addColorStop(0, "rgba(255, 248, 215, .95)"); tr.addColorStop(1, "rgba(255, 248, 215, 0)");
+      ctx.strokeStyle = tr; ctx.lineWidth = 0.05; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 0.8, y - 0.44); ctx.stroke();
+      ctx.fillStyle = "#fff8d7"; starPath(ctx, x, y, 0.11, k * 5); ctx.fill();
+      if (k > 1) shooting = null;
+    }
+    moonPop = Math.max(0, moonPop - dt * 1.6);
+    const orb = (cell, y, size, halo) => {
+      if (y < -2.2) return;
+      ctx.save(); ctx.translate(0, -y);
+      const h = ctx.createRadialGradient(0, 0, 0.3, 0, 0, 1.3); h.addColorStop(0, halo); h.addColorStop(1, "rgba(255, 240, 200, 0)");
+      ctx.fillStyle = h; ctx.fillRect(-1.4, -1.4, 2.8, 2.8);
+      ctx.rotate(Math.sin(time * 0.9) * 0.04 + Math.sin(moonPop * 12) * 0.12 * moonPop); ctx.scale(size + moonPop * 0.06, size + moonPop * 0.06);
+      sprite("sky", cell, [0, 0.05, 1.75], true); ctx.restore();
+    };
+    orb(1, sunY, 0.42, "rgba(255, 222, 140, .6)");
+    orb(0, moonY, 0.56, "rgba(255, 244, 205, .42)");
+    // Hills outside
+    const hc = mix(mix([128, 122, 178], [38, 44, 104], nightSky), [142, 196, 150], dawnSky);
+    ctx.fillStyle = rgb(hc); ctx.beginPath(); ctx.ellipse(-0.75, 1.75, 1.3, 0.75, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = rgb(mix(hc, [20, 24, 70], 0.18)); ctx.beginPath(); ctx.ellipse(0.8, 1.8, 1.4, 0.68, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    sprite("window", 0, [0, 0, 2.5]);
+    ctx.restore();
+  }
+  function glow(x, y, r, color, a) {
+    if (a < 0.01) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${color}, ${a})`); g.addColorStop(0.4, `rgba(${color}, ${a * 0.42})`); g.addColorStop(1, `rgba(${color}, 0)`);
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  function drawLamp() {
+    ctx.save(); ctx.translate(lamp.x, lamp.y); ctx.scale(lamp.s, lamp.s);
+    sprite("lamp", 0, [0, 0, 1.5, 2.5]);
+    if (lampGlow > 0.01) { // the shade stays lit even when the room is dark
+      ctx.save(); ctx.beginPath(); ctx.rect(-1.5, -2.5, 3, 1.72); ctx.clip(); ctx.globalAlpha = lampGlow; sprite("lamp", 0, [0, 0, 1.5, 2.5], true); ctx.restore();
+    }
+    ctx.restore();
+  }
+  function updateToys(dt) {
+    for (const t of toys) {
+      t.hopV -= 26 * dt; t.hop += t.hopV * dt;
+      if (t.hop < 0) { t.hop = 0; if (t.hopV < -2.5) { t.hopV *= -0.55; thump(); } else t.hopV = 0; }
+      if (t.kind === 0) {
+        t.x += t.vx * dt; t.rot += t.vx * dt / t.s; t.vx *= Math.exp(-0.9 * dt);
+        if (t.x < t.s || t.x > W - t.s) { t.x = clamp(t.x, t.s, W - t.s); t.vx *= -0.7; }
+      } else { t.rotV += (-t.rot * 90 - t.rotV * 6) * dt; t.rot += t.rotV * dt; }
+    }
+    for (const h of hangers) { h.v += (-h.a * 9 - h.v * 0.45) * dt + Math.sin(time * 0.7 + h.x) * 0.02 * dt; h.a += h.v * dt; }
+  }
+  function drawToy(t) {
+    const k = 1 / (1 + t.hop * 0.8);
+    softShadow(ctx, t.x, t.y + 1.0 * t.s, 1.35 * t.s * k, 0.32 * t.s * k, 0.5 * k);
+    ctx.save(); ctx.translate(t.x, t.y - t.hop * t.s); ctx.scale(t.s, t.s); ctx.rotate(t.rot);
+    sprite("toys", t.kind, [0, 0, 1.25]); ctx.restore();
+  }
+  function hangPos(h) { return { x: h.x + Math.sin(h.a) * h.y, y: Math.cos(h.a) * h.y }; }
+  function drawHanger(h) {
+    const p = hangPos(h);
+    ctx.strokeStyle = `rgba(255, 246, 225, ${0.75 - dark * 0.35})`; ctx.lineWidth = 1.8 * U;
+    ctx.beginPath(); ctx.moveTo(h.x, -5); ctx.lineTo(p.x, p.y - h.s * 0.8); ctx.stroke();
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(h.s, h.s); ctx.rotate(-h.a * 1.4); sprite("sky", h.cell, [0, 0.05, 1.75]); ctx.restore();
+  }
+
+  // ---------- Evening, night, morning ----------
+  function setPhase(p) { phase = p; phaseT = 0; }
+  function updatePhase(dt) {
+    phaseT += dt;
+    const down = pals.filter(p => p.state === "asleep" || p.state === "peek").length;
+    let wantLamp = lampOn ? 1 : 0, wantDark = lampOn ? 0.26 : 0.68, tSun = -2.4, tMoon = -2.4;
+    if (phase === "evening") {
+      tSun = 0.55 - down * 0.72; // the sun sinks a little with every friend tucked in
+      if (playing && pals.length && pals.every(p => p.state === "asleep") && phaseT > 1) { setPhase("dusk"); }
+    } else if (phase === "dusk") {
+      if (phaseT > 1.1 && lampOn) { lampOn = false; click(); }
+      wantDark = lampOn ? 0.26 : 1;
+      if (phaseT > 1.6) nightSky = Math.min(1, nightSky + dt * 0.6);
+      if (phaseT > 2.6) { setPhase("night"); say("Good night, everybody.", true); startSong(); }
+    } else if (phase === "night") {
+      nightSky = Math.min(1, nightSky + dt * 0.6);
+      tMoon = 0.3; wantDark = lampOn ? 0.42 : 1;
+      if (phaseT > 6 && Math.random() < dt / 9 && !shooting) shootingStar();
+      // Morning waits for the lullaby to end, and for any peekaboo to finish
+      if (playing && opt.morning.checked && songI < 0 && phaseT > 12 && pals.every(p => p.state === "asleep")) {
+        setPhase("morning"); lampOn = false;
+        pals.forEach((p, i) => { setState(p, "wake"); p.t = -1.6 - i * 0.45; });
+        [NOTE.C4, NOTE.E4, NOTE.G4, NOTE.C5].forEach((f, i) => ding(f * 2, { vol: 0.12, at: 0.8 + i * 0.22 }));
+      }
+    } else {
+      dawnSky = Math.min(1, dawnSky + dt * 0.5); wantDark = 0; tSun = 0.45;
+      if (phaseT > 1.3 && !pals.said) { pals.said = true; say(pick(["Good morning!", "Wake up, everybody!"]), true); }
+      if (pals.every(p => p.gone)) {
+        nextPals(); lampOn = true; setPhase("evening");
+        setTimeout(() => { if (playing) say("Time for bed!", true); }, 900);
+      }
+    }
+    if (phase === "evening") { nightSky = Math.max(0, nightSky - dt); dawnSky = Math.max(0, dawnSky - dt * 0.35); }
+    lampGlow += (wantLamp - lampGlow) * Math.min(1, dt * 9);
+    dark += (wantDark - dark) * Math.min(1, dt * (phase === "morning" ? 1.2 : 2.2));
+    if (Math.abs(wantDark - dark) < 0.004) dark = wantDark;
+    sunY += (tSun - sunY) * Math.min(1, dt * 1.1);
+    moonY += (tMoon - moonY) * Math.min(1, dt * 0.9);
+  }
+  function shootingStar() { shooting = { t: 0, dy: rand(-0.1, 0.5) }; if (playing) [NOTE.G5, NOTE.E5, NOTE.C5].forEach((f, i) => ding(f * 2, { vol: 0.06, at: i * 0.09 })); }
+
+  // ---------- Input ----------
+  const EXIT_ZONE = 90, EXIT_HOLD = 2;
+  let exitHold = null; // {id, t}
+  function tap(x, y) {
+    // Generous targets: anywhere on a bed counts as its animal. The front bed goes first
+    for (let i = pals.length - 1; i >= 0; i--) {
+      const p = pals[i], b = slots[p.slot], dx = Math.abs(x - b.x) / b.s, dy = (b.y - y) / b.s;
+      const toy = toys.some(t => Math.hypot(x - t.x, y - t.y) < t.s * 1.1);
+      if (!toy && dx < 2.6 && dy > -1.7 && dy < 2.5) return tapPal(p);
+      if (dx < 1.5 && dy >= 2.5 && dy < p.y + 1.6 && p.state === "awake") return tapPal(p);
+    }
+    for (const t of toys) if (Math.hypot(x - t.x, y - t.y) < Math.max(t.s * 1.4, 34)) {
+      t.hopV = 7;
+      if (t.kind === 0) t.vx = (x < t.x ? 1 : -1) * 3.2 * t.s; else t.rotV = rand(3, 5) * pick([-1, 1]);
+      pop(); return;
+    }
+    if (Math.abs(x - lamp.x) < 1.5 * lamp.s && Math.abs(y - lamp.y) < 2.6 * lamp.s) {
+      if (phase === "evening" || phase === "night") lampOn = !lampOn;
+      click(); return;
+    }
+    for (const h of hangers) { const p = hangPos(h); if (Math.hypot(x - p.x, y - p.y) < Math.max(1.6 * h.s, 36)) { h.v += (x < p.x ? 1 : -1) * 2.4; chime(); sparkle(p.x, p.y, 5, h.s * 1.6); return; } }
+    if (Math.abs(x - win.x) < 2.3 * win.s && Math.abs(y - win.y) < 2.2 * win.s) {
+      moonPop = 1;
+      if (phase === "night") { say("Good night, moon."); if (!shooting) shootingStar(); } else { giggle(0.9); }
+      return;
+    }
+    // An empty spot still twinkles, and the closest awake friend tilts its head toward it
+    chime(); sparkle(x, y, 6, 42 * U);
+    for (const p of pals) if (p.state === "awake") p.look = clamp((x - slots[p.slot].x) / W, -1, 1) * 0.3;
+  }
+  canvas.addEventListener("pointerdown", e => {
+    if (!playing) return;
+    e.preventDefault();
+    initAudio();
+    const x = e.clientX, y = e.clientY;
+    if (x > W - EXIT_ZONE && y < EXIT_ZONE) { exitHold = { id: e.pointerId, t: 0 }; return; }
+    tap(x, y);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (exitHold && exitHold.id === e.pointerId && !(e.clientX > W - EXIT_ZONE && e.clientY < EXIT_ZONE)) exitHold = null;
+  });
+  const endPointer = e => { if (exitHold && exitHold.id === e.pointerId) exitHold = null; };
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  window.addEventListener("keydown", e => {
+    if (!playing) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    initAudio();
+    // Any key tucks in the next friend, or wakes a sleeper for a peekaboo
+    const p = pals.find(isSleepy) || pick(pals);
+    if (p) tapPal(p);
+  });
+  window.addEventListener("contextmenu", e => e.preventDefault());
+  document.addEventListener("gesturestart", e => e.preventDefault()); // iOS pinch
+  window.addEventListener("beforeunload", e => { if (playing) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ---------- Start / stop ----------
+  const startEl = $("start"), playBtn = $("play");
+  let wakeLock = null;
+  const lock = async () => { try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {} };
+  function reset() {
+    parts = []; shooting = null; songI = -1;
+    lampOn = true; lampGlow = 1; dark = 0.26; nightSky = dawnSky = 0; sunY = 0.55; moonY = -2.4;
+    queue = shuffle(ANIMALS); pals = [];
+    nextPals(); setPhase("evening");
+  }
+  playBtn.addEventListener("click", async () => {
+    saveOpts();
+    initAudio();
+    if ("speechSynthesis" in window) {
+      // iOS only allows speech after a first utterance inside a tap
+      speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+    }
+    startEl.classList.add("hidden");
+    reset();
+    playing = true;
+    setTimeout(() => { if (playing) say("Time for bed!", true); }, 700);
+    const el = document.documentElement;
+    try { await (el.requestFullscreen || el.webkitRequestFullscreen).call(el); } catch (e) {}
+    lock();
+  });
+  function stop() {
+    playing = false; exitHold = null; songI = -1;
+    if (voiceSrc) try { voiceSrc.stop(); } catch (e) {}
+    startEl.classList.remove("hidden");
+    try { if (document.fullscreenElement) document.exitFullscreen(); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); } catch (e) {}
+    try { wakeLock && wakeLock.release(); } catch (e) {}
+    wakeLock = null;
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    showcase();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { wakeLock = null; if (audio) audio.suspend(); }
+    else { if (audio) audio.resume(); if (playing && !wakeLock) lock(); }
+  });
+  // Behind the start screen, three friends are already fast asleep
+  function showcase() {
+    reset();
+    for (const p of pals) { setState(p, "asleep"); p.y = ASLEEP_Y; p.q = QUILT_UP; }
+  }
+
+  // ---------- Frame ----------
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = clamp((now - last) / 1000, 0, 0.05);
+    last = now; time += dt;
+    updatePhase(dt); updateSong(); updateToys(dt);
+    for (const p of pals) updatePal(p, dt);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (dark < 0.995) ctx.drawImage(room, 0, 0);
+    if (dark > 0.005) { ctx.globalAlpha = dark; ctx.drawImage(roomNight, 0, 0); ctx.globalAlpha = 1; }
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    drawWindow(dt);
+    for (const h of hangers) drawHanger(h);
+    const front = slots[2].y > slots[0].y + 1; // tall screens: the lamp stands by the front bed
+    if (!front) drawLamp();
+    for (const p of pals) { if (front && p.slot === 2) drawLamp(); drawPal(p); }
+    for (const t of toys) drawToy(t);
+    // Lamplight and moonlight wash over everything
+    const R = Math.max(W, H);
+    ctx.globalCompositeOperation = "screen";
+    glow(lamp.x, lamp.y - 1.45 * lamp.s, R * 0.55, "255, 186, 96", 0.42 * lampGlow * (0.8 + 0.6 * dark));
+    glow(lamp.x, lamp.y - 1.45 * lamp.s, 3.4 * lamp.s, "255, 205, 120", 0.42 * lampGlow);
+    glow(win.x, win.y, R * 0.6, "130, 150, 225", 0.2 * dark * nightSky);
+    glow(win.x, win.y, R * 0.7, "255, 220, 160", 0.35 * dawnSky);
+    ctx.globalCompositeOperation = "source-over";
+    for (const p of pals) drawBubble(p);
+    drawParts(dt);
+
+    if (playing) {
+      // Grown-up exit: hold top-right corner
+      const cx = W - 34, cy = 34;
+      ctx.globalAlpha = 0.28; ctx.fillStyle = "#fff6e6"; ctx.beginPath(); ctx.arc(cx, cy, 13, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      if (exitHold) {
+        exitHold.t += dt;
+        ctx.strokeStyle = "#ffd977"; ctx.lineWidth = 6; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.arc(cx, cy, 22, -Math.PI / 2, -Math.PI / 2 + (exitHold.t / EXIT_HOLD) * TAU); ctx.stroke();
+        if (exitHold.t >= EXIT_HOLD) stop();
+      }
+    }
+  }
+
+  window.addEventListener("resize", () => { if (art.rug) resize(); });
+  Promise.all([...Object.entries(SHEETS).map(([n, s]) => load(n, s)), ...ANIMALS.map(a => load(a.id, [4, 2]))]).then(() => {
+    resize(); showcase();
+    playBtn.disabled = false; $("playText").textContent = "Play";
+    requestAnimationFrame(frame);
+  }).catch(e => { console.error(e); $("playText").textContent = "Couldn't load. Refresh to retry."; });
+})();
+</script>
+</body>
+</html>

@@ -36,6 +36,11 @@ BALLOON_FRIENDS = [("dog", "woof woof"), ("cat", "meow"), ("cow", "moo"), ("pig"
 FETCH_TOYS = ["Ball", "Tennis ball", "Stick", "Frisbee", "Bone", "Rubber duck", "Beach ball", "Snowball", "Moon rock"]
 FETCH_PLACES = ["park", "beach", "snow", "moon"]
 
+SLEEPERS = ["bunny", "bear", "kitty", "puppy", "piggy", "lamb", "elephant", "cow", "duck"]
+
+# Games that don't use the default voice
+VOICES = {"NightNight": "af_nicole"}  # a near-whisper, for bedtime
+
 BY_TEXT = {
     "ShapeSorter": (
         ["Let's sort the shapes!", "You did it!"]
@@ -66,6 +71,10 @@ BY_TEXT = {
         + ["Apple!", "Hat!", "A bird!", "A butterfly!", "A crab!", "A fish!", "A bunny!", "An alien!", "A rainbow!",
            "Three, two, one, blast off!"]
         + [f"Let's go to the {p}!" for p in FETCH_PLACES]
+    ),
+    "NightNight": (
+        ["Time for bed!", "Peekaboo!", "Shh.", "Good night, moon.", "Good night, everybody.", "Good morning!", "Wake up, everybody!"]
+        + [f"Night night, {a}." for a in SLEEPERS]
     ),
 }
 

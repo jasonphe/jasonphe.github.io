@@ -26,7 +26,7 @@ import lameenc
 import numpy as np
 from kokoro_onnx import Kokoro
 
-from lines import BY_NAME, BY_TEXT
+from lines import BY_NAME, BY_TEXT, VOICES
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -74,7 +74,7 @@ def to_mp3(samples, rate):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--voice", default="af_heart")
+    ap.add_argument("--voice", help="default af_heart, or the game's own in VOICES")
     ap.add_argument("--speed", type=float, default=0.9)
     ap.add_argument("--game", help="only this game folder")
     ap.add_argument("--force", action="store_true", help="remake clips that already exist (never recordings)")
@@ -83,7 +83,8 @@ def main():
 
     tts = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
 
-    def speak(text, voice=args.voice):
+    def speak(text, voice=None):
+        voice = voice or args.voice or "af_heart"
         phonemes = tts.tokenizer.phonemize(text, "en-us")
         for wrong, right in PHONEME_FIXES:
             phonemes = phonemes.replace(wrong, right)
@@ -110,7 +111,7 @@ def main():
             if path.exists() and not args.force:
                 skipped += 1
                 continue
-            path.write_bytes(speak(text))
+            path.write_bytes(speak(text, args.voice or VOICES.get(game)))
             made += 1
             print(f"{game}: {text}")
         # Every clip in these folders is generated, so drop ones no longer used
