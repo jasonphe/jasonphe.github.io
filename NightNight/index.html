@@ -153,11 +153,11 @@
   for (const k in opt) opt[k].addEventListener("change", saveOpts);
 
   // ---------- Art ----------
-  const art = {}; // name -> { day, night, cols, rows }
+  const art = {}; // name -> { day (the image), cols, rows, w and h of one cell }
   function load(name, [cols, rows]) {
     return new Promise((ok, fail) => {
       const img = new Image();
-      img.onload = () => { art[name] = { day: img, night: null, cols, rows, w: img.width / cols, h: img.height / rows }; ok(); };
+      img.onload = () => { art[name] = { day: img, cols, rows, w: img.width / cols, h: img.height / rows }; ok(); };
       // Try a few times before giving up, for patchy Wi-Fi
       let tries = 0;
       img.onerror = () => {
@@ -167,17 +167,34 @@
       img.src = `art/${name}.webp`;
     });
   }
-  // A moonlit copy of a sheet, made the first time it's needed
-  function nightOf(a) {
-    if (a.night) return a.night;
-    const c = document.createElement("canvas");
-    c.width = a.day.width; c.height = a.day.height;
-    const g = c.getContext("2d");
-    g.drawImage(a.day, 0, 0);
-    moonlight(g, c.width, c.height);
-    g.globalCompositeOperation = "destination-in";
-    g.drawImage(a.day, 0, 0);
-    return (a.night = c);
+  // The sheets are much bigger than anything on screen, and shrinking them on every frame is
+  // hard work for the GPU. So each cell is shrunk once to the size it's shown at, with a moonlit copy.
+  const cells = new Map(); // "name|cell|width" -> [day, night]
+  function shrunk(name, cell, width) {
+    const a = art[name], w = Math.max(1, Math.min(a.w, Math.ceil(width))), key = `${name}|${cell}|${w}`;
+    let pair = cells.get(key);
+    if (pair) return pair;
+    const blank = (cw, ch) => { const c = document.createElement("canvas"); c.width = cw; c.height = ch; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; return [c, g]; };
+    let cw = a.w, ch = a.h, [day, g] = blank(cw, ch);
+    g.drawImage(a.day, (cell % a.cols) * cw, Math.floor(cell / a.cols) * ch, cw, ch, 0, 0, cw, ch);
+    // Halving in steps keeps the fur smooth in browsers that shrink roughly
+    while (cw > w) {
+      const nw = Math.max(w, Math.ceil(cw / 2)), nh = Math.max(1, Math.round(nw * a.h / a.w)), [c, cg] = blank(nw, nh);
+      cg.drawImage(day, 0, 0, cw, ch, 0, 0, nw, nh);
+      day = c; cw = nw; ch = nh;
+    }
+    const [night, n] = blank(cw, ch);
+    n.drawImage(day, 0, 0);
+    moonlight(n, cw, ch);
+    n.globalCompositeOperation = "destination-in";
+    n.drawImage(day, 0, 0);
+    cells.set(key, pair = [day, night]);
+    return pair;
+  }
+  // Shrinks a whole animal before it appears, so its first yawn doesn't stutter
+  function warm(p) {
+    const w = 4 * slots[p.slot].s * DPR;
+    for (let i = 0; i < 8; i++) shrunk(p.kind.id, i, w);
   }
   function moonlight(g, w, h, tint = "#8d97cc") {
     g.globalCompositeOperation = "multiply";
@@ -185,13 +202,14 @@
   }
 
   let dark = 0; // 0 lamplight, 1 moonlight
+  let unit = 1; // screen pixels per toy unit for whatever is being drawn, set before calling sprite()
   // Draws one cell of a sheet so its box lands at (0, 0) of the current toy-unit space (y up)
   function sprite(name, cell, [cx, cy, hw, hh = hw], glow) {
-    const a = art[name], sx = (cell % a.cols) * a.w, sy = Math.floor(cell / a.cols) * a.h;
-    const put = img => ctx.drawImage(img, sx, sy, a.w, a.h, cx - hw, -cy - hh, hw * 2, hh * 2);
+    const [day, night] = shrunk(name, cell, hw * 2 * unit * DPR);
+    const put = img => ctx.drawImage(img, cx - hw, -cy - hh, hw * 2, hh * 2);
     const d = glow ? 0 : dark;
-    if (d < 0.995) put(a.day);
-    if (d > 0.005) { const al = ctx.globalAlpha; ctx.globalAlpha = al * d; put(nightOf(a)); ctx.globalAlpha = al; }
+    if (d < 0.995) put(day);
+    if (d > 0.005) { const al = ctx.globalAlpha; ctx.globalAlpha = al * d; put(night); ctx.globalAlpha = al; }
   }
 
   // ---------- Room ----------
@@ -238,6 +256,8 @@
     ctx.imageSmoothingQuality = "high";
     layout();
     paintRoom();
+    cells.clear();
+    pals.forEach(warm);
   }
 
   function seeded(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
@@ -487,9 +507,10 @@
     // The deck holds every animal once, so all nine turn up before anyone repeats
     if (queue.length < 3) queue = shuffle(ANIMALS.filter(a => !old.includes(a))).concat(shuffle(old));
     const trio = queue.splice(0, 3), beds = shuffle([0, 1, 2]), quilts = shuffle([0, 1, 2, 3]);
-    // Drop the moonlit copies of whoever's leaving, to save memory
-    for (const k of old) if (art[k.id] && !trio.includes(k)) art[k.id].night = null;
+    // Forget the shrunken art of whoever's leaving, to save memory
+    for (const key of cells.keys()) if (old.some(k => !trio.includes(k) && key.startsWith(k.id + "|"))) cells.delete(key);
     pals = trio.map((k, i) => makePal(k, i, beds[i], quilts[i]));
+    pals.forEach(warm);
   }
   function setState(p, s) { p.state = s; p.t = 0; p.flags = {}; }
   const once = (p, k) => p.flags[k] ? false : (p.flags[k] = true);
@@ -608,7 +629,7 @@
   function drawPal(p) {
     const b = slots[p.slot];
     ctx.save();
-    ctx.translate(b.x, b.y); ctx.scale(b.s, b.s);
+    ctx.translate(b.x, b.y); ctx.scale(b.s, b.s); unit = b.s;
     const BED = [0, 0.6, 2.7, 2.5], id = p.kind.id;
     sprite("beds", p.bedColor * 2, BED);
     ctx.save();
@@ -698,6 +719,7 @@
       ctx.save(); ctx.translate(0, -y);
       const h = ctx.createRadialGradient(0, 0, 0.3, 0, 0, 1.3); h.addColorStop(0, halo); h.addColorStop(1, "rgba(255, 240, 200, 0)");
       ctx.fillStyle = h; ctx.fillRect(-1.4, -1.4, 2.8, 2.8);
+      unit = win.s * size;
       ctx.rotate(Math.sin(time * 0.9) * 0.04 + Math.sin(moonPop * 12) * 0.12 * moonPop); ctx.scale(size + moonPop * 0.06, size + moonPop * 0.06);
       sprite("sky", cell, [0, 0.05, 1.75], true); ctx.restore();
     };
@@ -708,6 +730,7 @@
     ctx.fillStyle = rgb(hc); ctx.beginPath(); ctx.ellipse(-0.75, 1.75, 1.3, 0.75, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = rgb(mix(hc, [20, 24, 70], 0.18)); ctx.beginPath(); ctx.ellipse(0.8, 1.8, 1.4, 0.68, 0, 0, TAU); ctx.fill();
     ctx.restore();
+    unit = win.s;
     sprite("window", 0, [0, 0, 2.5]);
     ctx.restore();
   }
@@ -718,7 +741,7 @@
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
   function drawLamp() {
-    ctx.save(); ctx.translate(lamp.x, lamp.y); ctx.scale(lamp.s, lamp.s);
+    ctx.save(); ctx.translate(lamp.x, lamp.y); ctx.scale(lamp.s, lamp.s); unit = lamp.s;
     sprite("lamp", 0, [0, 0, 1.5, 2.5]);
     if (lampGlow > 0.01) { // the shade stays lit even when the room is dark
       ctx.save(); ctx.beginPath(); ctx.rect(-1.5, -2.5, 3, 1.72); ctx.clip(); ctx.globalAlpha = lampGlow; sprite("lamp", 0, [0, 0, 1.5, 2.5], true); ctx.restore();
@@ -739,7 +762,7 @@
   function drawToy(t) {
     const k = 1 / (1 + t.hop * 0.8);
     softShadow(ctx, t.x, t.y + 1.0 * t.s, 1.35 * t.s * k, 0.32 * t.s * k, 0.5 * k);
-    ctx.save(); ctx.translate(t.x, t.y - t.hop * t.s); ctx.scale(t.s, t.s); ctx.rotate(t.rot);
+    ctx.save(); ctx.translate(t.x, t.y - t.hop * t.s); ctx.scale(t.s, t.s); ctx.rotate(t.rot); unit = t.s;
     sprite("toys", t.kind, [0, 0, 1.25]); ctx.restore();
   }
   function hangPos(h) { return { x: h.x + Math.sin(h.a) * h.y, y: Math.cos(h.a) * h.y }; }
@@ -747,7 +770,7 @@
     const p = hangPos(h);
     ctx.strokeStyle = `rgba(255, 246, 225, ${0.75 - dark * 0.35})`; ctx.lineWidth = 1.8 * U;
     ctx.beginPath(); ctx.moveTo(h.x, -5); ctx.lineTo(p.x, p.y - h.s * 0.8); ctx.stroke();
-    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(h.s, h.s); ctx.rotate(-h.a * 1.4); sprite("sky", h.cell, [0, 0.05, 1.75]); ctx.restore();
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(h.s, h.s); ctx.rotate(-h.a * 1.4); unit = h.s; sprite("sky", h.cell, [0, 0.05, 1.75]); ctx.restore();
   }
 
   // ---------- Evening, night, morning ----------
@@ -894,9 +917,14 @@
   }
 
   // ---------- Frame ----------
-  let last = performance.now();
+  const FRAME = 1000 / 60;
+  let last = performance.now(), due = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    // 60 frames a second is plenty, even on faster screens. "due" keeps the average right
+    // on ones that don't divide evenly by 60, and the slack absorbs small timing wobbles.
+    if (now < due - 3) return;
+    due = Math.max(due + FRAME, now);
     const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now; time += dt;
     updatePhase(dt); updateSong(); updateToys(dt);
