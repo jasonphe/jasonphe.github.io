@@ -62,6 +62,21 @@ def tidy(samples, rate):
     return samples
 
 
+def shush(rate=24000, secs=1.15):
+    """A real "shhh". Kokoro spells it out as letters, but it's only breath: noise shaped
+    like the mouth shapes it, strongest around 3 kHz with nothing low, swelling then fading."""
+    n = int(rate * secs)
+    spec = np.fft.rfft(np.random.default_rng(3).standard_normal(n))
+    f = np.maximum(np.fft.rfftfreq(n, 1 / rate), 1)
+    bump = lambda mid, width, loud: loud * np.exp(-(np.log2(f / mid) / width) ** 2)
+    noise = np.fft.irfft(spec * (bump(2900, 0.42, 1) + bump(5200, 0.5, 0.5)) / (1 + (1500 / f) ** 6), n)
+    t = np.linspace(0, 1, n)
+    env = np.interp(t, [0, 0.1, 0.3, 0.6, 1], [0, 0.75, 1, 0.8, 0]) ** 1.5
+    out = noise * env
+    # Ears are extra sensitive up here, so keep the average well under the spoken lines
+    return np.clip(out * (0.06 / np.sqrt(np.mean(out ** 2))), -0.9, 0.9), rate
+
+
 def to_mp3(samples, rate):
     enc = lameenc.Encoder()
     enc.set_bit_rate(64)
@@ -84,6 +99,8 @@ def main():
     tts = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
 
     def speak(text, voice=None):
+        if slug(text) == "shh":
+            return to_mp3(*shush())
         voice = voice or args.voice or "af_heart"
         phonemes = tts.tokenizer.phonemize(text, "en-us")
         for wrong, right in PHONEME_FIXES:
