@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Toddler Games">
+  <meta name="theme-color" content="#bfe6ff">
+  <title>Toddler Games</title>
+  <meta name="description" content="A picture menu of simple games for toddlers. Add it to a tablet's Home Screen to play without tabs or an address bar.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { scrollbar-width: none; } /* or it takes width from the pictures */
+    html::-webkit-scrollbar { display: none; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      --cols: 4; --rows: 3; --gap: clamp(10px, 2vmin, 20px);
+      /* As big as fits the width and, on tablets, the height too */
+      --w: min(calc((100vw - 40px - (var(--cols) - 1) * var(--gap)) / var(--cols)), calc(((100vh - 220px) / var(--rows) - 48px) * 1.6));
+      min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: max(14px, env(safe-area-inset-top)) 20px max(14px, env(safe-area-inset-bottom));
+      background: #bfe6ff; color: #2b2d42;
+      font-family: "Baloo 2", system-ui, sans-serif; font-weight: 600;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y;
+    }
+    @media (orientation: portrait) { body { --cols: 3; --rows: 4; } }
+    @media (max-width: 600px) { body { --cols: 2; --w: calc((100vw - 40px - var(--gap)) / 2); justify-content: flex-start; } }
+    @media (max-height: 560px) and (orientation: landscape) { body { --w: calc((100vw - 40px - 3 * var(--gap)) / 4); justify-content: flex-start; } }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+    header { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+    header img { width: 92px; height: 92px; margin: -8px 0; }
+    h1 { margin: 0; font-size: clamp(32px, 6vmin, 52px); font-weight: 800; line-height: 1; }
+    main { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); max-width: calc(var(--cols) * var(--w) + (var(--cols) - 1) * var(--gap) + 1px); }
+    main a {
+      width: var(--w); overflow: hidden; border-radius: 22px; background: #fff; color: inherit; text-decoration: none; text-align: center;
+      box-shadow: 0 6px 18px rgba(40, 80, 60, .22); transition: transform .15s; -webkit-user-drag: none;
+    }
+    main a:active, main a.going { transform: scale(.94); }
+    main a:focus-visible { outline: 4px solid #ff7aa2; outline-offset: 2px; }
+    main img { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; pointer-events: none; }
+    main span { display: block; padding: 5px 6px 3px; height: 40px; font-size: clamp(14px, 2.3vmin, 20px); line-height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    footer { margin-top: 12px; padding: 5px 16px; border-radius: 16px; background: rgba(255, 255, 255, .8); font-size: 15px; line-height: 1.35; text-align: center; }
+    footer a { color: inherit; }
+    .app footer { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <header><img src="mascot.webp" alt=""><h1>Let's play!</h1></header>
+  <main>
+    <a href="../NightNight/"><img src="../resources/night-night.jpg" alt=""><span>Night Night, Animals</span></a>
+    <a href="../TapZoo/"><img src="../resources/tap-zoo.jpg" alt=""><span>Tap Tap Zoo</span></a>
+    <a href="../WheresTheBall/"><img src="../resources/wheres-the-ball.jpg" alt=""><span>Where's the Ball?</span></a>
+    <a href="../Fetch/"><img src="../resources/fetch.jpg" alt=""><span>Fetch!</span></a>
+    <a href="../PeekabooBarn/"><img src="../resources/peekaboo-barn.jpg" alt=""><span>Peekaboo Barn</span></a>
+    <a href="../FeedTheAnimal/"><img src="../resources/feed-the-animal.jpg" alt=""><span>Feed the Animal</span></a>
+    <a href="../BalloonFloat/"><img src="../resources/balloon-float.jpg" alt=""><span>Balloon Float</span></a>
+    <a href="../BabyPiano/"><img src="../resources/baby-piano.jpg" alt=""><span>Baby Piano</span></a>
+    <a href="../ChooChoo/"><img src="../resources/choo-choo.jpg" alt=""><span>Choo-Choo Train</span></a>
+    <a href="../ShapeSorter/"><img src="../resources/shape-sorter.jpg" alt=""><span>Shape Sorter</span></a>
+  </main>
+  <footer>For the best fit on a tablet, tap <b>Share → Add to Home Screen</b> and open it from the new icon. &nbsp;<a href="../">Jason's site</a></footer>
+
+<script src="../resources/plush/plush.js"></script>
+<script>
+(() => {
+  "use strict";
+  if (navigator.standalone === true || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches) document.body.classList.add("app");
+  // Tells the games to come back here instead of to the main site
+  try { sessionStorage.setItem("toddlermenu", "1"); } catch (e) {}
+
+  // Little hands press more than one picture: the first one wins. Replacing the page
+  // leaves no history, so a swipe from the edge of a game can't go back.
+  let going = false;
+  document.querySelector("main").addEventListener("click", e => {
+    const a = e.target.closest("a");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (going) return;
+    going = true;
+    a.classList.add("going");
+    location.replace(a.href);
+  });
+  window.addEventListener("pageshow", () => { going = false; document.querySelectorAll(".going").forEach(a => a.classList.remove("going")); });
+  window.addEventListener("contextmenu", e => { if (!e.target.closest("footer")) e.preventDefault(); });
+  document.addEventListener("gesturestart", e => e.preventDefault()); // iOS pinch
+
+  // The meadow is a still picture, painted again only when the window changes
+  const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+  function paint() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight, unit = Math.min(W, H) / 600;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, 0, H * 0.72);
+    g.addColorStop(0, "#8fd3ff"); g.addColorStop(1, "#e9f7ff");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    Plush.sky(ctx, W, H, dpr, unit, false, 0, 0);
+    Plush.meadow(ctx, W, H, dpr, H * 0.72, unit, false);
+  }
+  paint();
+  window.addEventListener("resize", paint);
+  Promise.allSettled(["sky", "hills", "lawn", "garden"].map(Plush.load)).then(paint);
+})();
+</script>
+</body>
+</html>

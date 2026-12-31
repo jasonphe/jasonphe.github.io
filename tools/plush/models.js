@@ -934,4 +934,7 @@ S hard(vec3 p) { return NONE; }`,
   },
 ];
 
-export const MODELS = [...SLEEPERS, ...BEDROOM, ...ZOO, ...OUTDOORS];
+// The lion on the toddler games menu and its Home Screen icon
+const MASCOT = { ...WILD.find(m => m.name === "lion"), dir: "ToddlerGames", w: 720, h: 720, cols: 1, cells: [{ box: [0, -0.35, 2.1, 2.1], part: 3 }] };
+
+export const MODELS = [...SLEEPERS, ...BEDROOM, ...ZOO, ...OUTDOORS, { ...MASCOT, name: "mascot" }];
