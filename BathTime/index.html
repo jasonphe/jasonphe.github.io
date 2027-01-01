@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Bath Time</title>
+  <meta name="description" content="A toddler toy: rub the muddy plush animals clean, rinse them off, and wrap them in cozy towels.">
+  <link rel="icon" href="../favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #a3d8e4;
+      color: #fff6e6;
+      font-family: "Fredoka", system-ui, sans-serif;
+      /* Stop long-press menus, text selection, pinch zoom and double-tap zoom */
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #start {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      overflow-y: auto;
+      touch-action: pan-y;
+      background: radial-gradient(circle at 50% 40%, rgba(32, 104, 130, .66), rgba(18, 66, 92, .88));
+    }
+    #start.hidden { display: none; }
+    .panel { width: min(440px, 100%); text-align: center; }
+    h1 { margin: 0; font-size: clamp(38px, 10vw, 54px); line-height: 1.05; font-weight: 600; text-wrap: balance; }
+    .sub { margin: 8px 0 20px; font-size: 18px; color: #dff4fb; }
+    #play {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      min-height: 72px;
+      padding: 0 40px;
+      border: 0;
+      border-radius: 999px;
+      background: #ffd977;
+      color: #17495e;
+      font: 600 28px "Fredoka", system-ui, sans-serif;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #d9a63e, 0 16px 34px rgba(0, 0, 0, .3);
+      touch-action: manipulation;
+    }
+    #play:active { transform: translateY(4px); box-shadow: 0 2px 0 #d9a63e, 0 8px 18px rgba(0, 0, 0, .3); }
+    #play:disabled { opacity: .6; cursor: default; }
+    #play svg { width: 24px; height: 24px; }
+    :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    .opts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 24px 0 16px; }
+    .opts label {
+      display: flex; align-items: center; gap: 8px;
+      min-height: 44px; padding: 0 14px; border-radius: 999px;
+      background: rgba(255, 255, 255, .12);
+      font-size: 16px; cursor: pointer;
+    }
+    .opts input { width: 18px; height: 18px; margin: 0; accent-color: #ffd977; }
+    .tips { margin: 0 auto; padding: 0; list-style: none; max-width: 390px; color: #dff4fb; font-size: 15px; line-height: 1.45; text-align: left; }
+    .tips li + li { margin-top: 6px; }
+    .tips b { color: #fff6e6; font-weight: 600; }
+    .home { display: inline-block; margin-top: 16px; padding: 8px; color: #dff4fb; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="start">
+    <div class="panel">
+      <h1>Bath Time</h1>
+      <p class="sub">Rub a muddy friend squeaky clean.</p>
+      <button id="play" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5v15a1.5 1.5 0 0 0 2.3 1.3l11.6-7.5a1.5 1.5 0 0 0 0-2.6L8.300 3.200A1.500 1.500 0 0 0 6 4.500z" fill="currentColor"/></svg>
+        <span id="playText">Loading</span>
+      </button>
+      <div class="opts">
+        <label><input type="checkbox" id="optSound" checked> Sounds</label>
+        <label><input type="checkbox" id="optVoice" checked> Voice</label>
+      </div>
+      <ul class="tips">
+        <li><b>Rub or tap</b> the muddy animal to scrub it with suds.</li>
+        <li>When the mud is gone, <b>tap the shower</b> to rinse. Then it shakes dry and gets a towel.</li>
+        <li>Try the rubber duck, the bubbles, and the friends waiting their turn.</li>
+        <li>To leave, <b>hold the top-right corner</b> for 2 seconds.</li>
+      </ul>
+      <a class="home" href="../">← Back to Jason's site</a>
+    </div>
+  </div>
+
+<script src="../resources/toddler.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  const TAU = Math.PI * 2;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // ---------- Content ----------
+  // Distances are in "toy units": a head is about 2 wide, and an animal's origin is the
+  // middle of its head. The animals are Night Night's sheets; the rest of the art is in art/.
+  const ANIMALS = [
+    { id: "bunny", name: "bunny", pitch: 1.5 },
+    { id: "bear", name: "bear", pitch: 0.6 },
+    { id: "cat", name: "kitty", pitch: 1.3 },
+    { id: "puppy", name: "puppy", pitch: 1.1 },
+    { id: "pig", name: "piggy", pitch: 0.95 },
+    { id: "lamb", name: "lamb", pitch: 1.2 },
+    { id: "elephant", name: "elephant", pitch: 0.7 },
+    { id: "cow", name: "cow", pitch: 0.65 },
+    { id: "duck", name: "duck", pitch: 1.4 },
+  ];
+  const OPEN = 0, CLOSED = 2, HAPPY = 3, BODY = 6, PAWS = 7; // cells in an animal's sheet
+  // The box each cell covers: [center x, center y, half width, half height]
+  const HEAD_BOX = [0, 0.42, 2], BODY_BOX = [0, -1.75, 2], PAW_BOX = [0, 0, 2], TUB_BOX = [0, -1.45, 3.5, 2.1];
+  const SHEETS = { // columns, rows
+    tub: [1, 2], shower: [1, 1], foam: [4, 1], mud: [4, 1], wrap: [3, 1], "rubber-duck": [1, 1],
+    sponge: [1, 1], tile: [3, 1], floor: [1, 1], mat: [1, 1], rack: [1, 1],
+  };
+  // Where mud lands, as [x, y, size]: all around the face, never over the eyes or mouth.
+  // The last ones are on the tummy, where the tub hides them, so they don't need scrubbing.
+  const MUD = [[-0.52, 0.66, 0.44], [0.42, 0.74, 0.36], [0.86, 0.2, 0.34], [-0.9, 0.06, 0.32], [-0.72, -0.5, 0.36], [0.74, -0.46, 0.4], [-0.02, 0.5, 0.24], [0.16, -0.86, 0.28]];
+  const TUMMY_MUD = [[-0.5, -1.6, 0.44], [0.45, -2.1, 0.5], [1.02, -1.7, 0.3], [-0.9, -2.3, 0.3]];
+
+  // ---------- Settings ----------
+  const $ = id => document.getElementById(id);
+  const opt = { sound: $("optSound"), voice: $("optVoice") };
+  try {
+    const saved = JSON.parse(localStorage.getItem("bathtime") || "null");
+    if (saved) for (const k in opt) if (k in saved) opt[k].checked = saved[k];
+  } catch (e) {}
+  const saveOpts = () => {
+    const o = {};
+    for (const k in opt) o[k] = opt[k].checked;
+    try { localStorage.setItem("bathtime", JSON.stringify(o)); } catch (e) {}
+  };
+  for (const k in opt) opt[k].addEventListener("change", saveOpts);
+
+  // ---------- Art ----------
+  const art = {};
+  function load(name, [cols, rows], dir = "art/") {
+    return new Promise((ok, fail) => {
+      const img = new Image(), url = dir + name + ".webp";
+      img.onload = () => { art[name] = { img, cols, rows, w: img.width / cols, h: img.height / rows }; ok(); };
+      // Try a few times before giving up, for patchy Wi-Fi
+      let tries = 0;
+      img.onerror = () => {
+        if (++tries > 4) return fail(new Error("Couldn't load " + name));
+        setTimeout(() => { img.src = url + "?retry=" + tries; }, 400 * tries);
+      };
+      img.src = url;
+    });
+  }
+  function blank(w, h) {
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; return [c, g];
+  }
+  // Each cell is shrunk once to the size it's shown at, which is far easier on the GPU than
+  // shrinking big sheets every frame. Animals get a second copy with mud rubbed into the fur.
+  const cells = new Map();
+  function shrunk(name, cell, width, dirty) {
+    const a = art[name], w = Math.max(1, Math.min(a.w, Math.ceil(width))), key = `${name}|${cell}|${w}`;
+    let pair = cells.get(key);
+    if (!pair) {
+      let [c, g] = blank(a.w, a.h);
+      g.drawImage(a.img, (cell % a.cols) * a.w, Math.floor(cell / a.cols) * a.h, a.w, a.h, 0, 0, a.w, a.h);
+      while (c.width > w) { // halving in steps keeps the fur smooth
+        const nw = Math.max(w, Math.ceil(c.width / 2)), [d, dg] = blank(nw, nw * a.h / a.w);
+        dg.drawImage(c, 0, 0, d.width, d.height); c = d;
+      }
+      cells.set(key, pair = [c, null]);
+    }
+    if (dirty && !pair[1]) {
+      const [c, g] = blank(pair[0].width, pair[0].height);
+      g.drawImage(pair[0], 0, 0);
+      g.globalCompositeOperation = "multiply"; g.fillStyle = "#b08a66"; g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = "destination-in"; g.drawImage(pair[0], 0, 0);
+      pair[1] = c;
+    }
+    return pair[dirty ? 1 : 0];
+  }
+  let unit = 1; // screen pixels per toy unit the art settles at, set before calling sprite()
+  // Draws a cell so its box lands around (0, 0) of the current toy-unit space (y up)
+  function sprite(name, cell, [cx, cy, hw, hh = hw], dirt = 0) {
+    const put = d => ctx.drawImage(shrunk(name, cell, hw * 2 * unit * DPR, d), cx - hw, -cy - hh, hw * 2, hh * 2);
+    put(false);
+    if (dirt > 0.01) { const al = ctx.globalAlpha; ctx.globalAlpha = al * Math.min(1, dirt); put(true); ctx.globalAlpha = al; }
+  }
+
+  // ---------- Bathroom ----------
+  const canvas = $("c"), ctx = canvas.getContext("2d");
+  let room = null, W = 0, H = 0, DPR = 1;
+  let S = 1, F = 1; // size of a toy unit in the tub, and for friends on the floor
+  let tub = { x: 0, y: 0 }, shower = { x: 0, y: 0, pop: 0 }, waitAt = [], cleanAt = [], headY = 0;
+  function layout() {
+    if (W > H * 1.05) {
+      S = Math.min(H / 9.7, W / 11.5);
+      tub.x = W / 2; tub.y = H - 4.25 * S;
+      const side = W / 2 - 3.2 * S; F = Math.min(0.62 * S, side / 6.2);
+      const y = H - 0.5 * S - 3.3 * F;
+      waitAt = [[0.77, 0], [0.31, -0.5]].map(([k, up]) => ({ x: side * k, y: y + up * F }));
+      cleanAt = [[0.17, 0], [0.46, -0.8], [0.75, 0]].map(([k, up]) => ({ x: W - side + side * k, y: y + up * F }));
+    } else {
+      S = Math.min(W / 6.9, H / 11.5); F = Math.min(0.5 * S, W / 13);
+      tub.x = W / 2; tub.y = H - 3.35 * S - Math.max(3.1 * F, H * 0.11);
+      const y = H - 0.25 * S - 3.3 * F;
+      waitAt = [[0.27, 0], [0.1, -0.5]].map(([k, up]) => ({ x: W * k, y: y + up * F }));
+      cleanAt = [[0.56, 0], [0.735, -0.5], [0.9, 0]].map(([k, up]) => ({ x: W * k, y: y + up * F }));
+    }
+    headY = tub.y - 1.5 * S;
+    shower.x = tub.x + 0.15 * S; shower.y = headY - 2.85 * S;
+  }
+  // The wall and floor never move, so they're painted once per screen size
+  function paintRoom() {
+    let g; [room, g] = blank(W * DPR, H * DPR); g.scale(DPR, DPR);
+    const floorY = tub.y + 2.3 * S, t = S * 1.15;
+    for (let y = floorY - t, row = 0; y > -t; y -= t, row++)
+      for (let x = tub.x - Math.ceil(tub.x / t) * t, col = 0; x < W; x += t, col++) {
+        const n = (col * 7 + row * 13) % 17, cell = n === 4 ? 2 : (col + row) % 5 === 0 ? 1 : 0;
+        g.drawImage(shrunk("tile", cell, t * DPR), x, y, t + 0.6, t + 0.6);
+      }
+    const shade = g.createLinearGradient(0, 0, 0, floorY); shade.addColorStop(0, "rgba(255,255,255,.28)"); shade.addColorStop(0.6, "rgba(255,255,255,0)"); shade.addColorStop(1, "rgba(50,90,120,.16)");
+    g.fillStyle = shade; g.fillRect(0, 0, W, floorY);
+    const f = art.floor, fh = H - floorY, k = Math.max(W / f.w, fh / f.h);
+    g.drawImage(f.img, (f.w - W / k) / 2, 0, W / k, fh / k, 0, floorY, W, fh);
+    const fs = g.createLinearGradient(0, floorY, 0, H); fs.addColorStop(0, "rgba(70,50,110,.22)"); fs.addColorStop(0.35, "rgba(70,50,110,0)");
+    g.fillStyle = fs; g.fillRect(0, floorY, W, fh);
+    g.fillStyle = "#fffdf8"; g.fillRect(0, floorY - 0.2 * S, W, 0.24 * S); // baseboard
+    g.fillStyle = "rgba(60,80,120,.16)"; g.fillRect(0, floorY + 0.04 * S, W, 0.05 * S);
+    const put = (name, x, y, w) => { const a = art[name]; g.drawImage(shrunk(name, 0, w * DPR), x - w / 2, y - w * a.h / a.w / 2, w, w * a.h / a.w); };
+    put("mat", tub.x, tub.y + 3.35 * S, 8.2 * S);
+    if (W > H * 1.05) put("rack", (tub.x - 3.2 * S) * 0.5, tub.y - 1.6 * S, 3.4 * S);
+    else put("rack", 1.35 * S, Math.max(1.7 * S, shower.y - 0.2 * S), 2.3 * S);
+  }
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    cells.clear(); layout(); paintRoom();
+    pals.forEach(p => { const at = restAt(p); p.x = at.x; p.y = at.y; if (p.from) p.from = { ...at }; });
+  }
+  function shadow(x, y, rx, ry, a) {
+    ctx.fillStyle = `rgba(60, 40, 90, ${a * 0.3})`;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill();
+  }
+
+  // ---------- Sound ----------
+  // Every sound is made from scratch here: little voices from a buzz pushed through
+  // mouth-shaped filters, and a music box for the lullaby, in a soft roomy echo.
+  let audio = null, out = null, noiseBuf = null;
+  function initAudio() {
+    if (audio) { if (audio.state === "suspended") audio.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audio = new AC();
+    const comp = audio.createDynamicsCompressor(), soft = audio.createBiquadFilter(), main = audio.createGain();
+    out = audio.createGain();
+    soft.type = "lowpass"; soft.frequency.value = 6500;
+    main.gain.value = 0.42;
+    out.connect(soft); soft.connect(main); main.connect(comp); comp.connect(audio.destination);
+    const len = Math.floor(audio.sampleRate * 1.3), ir = audio.createBuffer(2, len, audio.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    const verb = audio.createConvolver(), wet = audio.createGain();
+    verb.buffer = ir; wet.gain.value = 0.2; soft.connect(verb); verb.connect(wet); wet.connect(main);
+    noiseBuf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const soundOn = () => audio && opt.sound.checked;
+  // Glides a parameter through values spread evenly over dur
+  function glide(param, vals, t, dur) {
+    if (typeof vals === "number") { param.setValueAtTime(vals, t); return; }
+    param.setValueAtTime(vals[0], t);
+    for (let i = 1; i < vals.length; i++) param.linearRampToValueAtTime(vals[i], t + dur * i / (vals.length - 1));
+  }
+  function swell(g, t, dur, vol, attack, release) {
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol, t + Math.max(attack, dur - release));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+  }
+  // A little voice: pitch in Hz, mouth = [[frequency, sharpness, loudness]...], shake = [speed, depth]
+  function voice({ pitch, mouth, dur, vol = 0.5, at = 0, wave = "sawtooth", vib = null, shake = null, breath = 0, attack = 0.04, release = 0.1 }) {
+    if (!soundOn()) return;
+    const t = audio.currentTime + 0.01 + at, o = audio.createOscillator(), g = audio.createGain();
+    o.type = wave; glide(o.frequency, pitch, t, dur);
+    const lfo = (rate, depth, target) => { const l = audio.createOscillator(), a = audio.createGain(); l.frequency.value = rate; a.gain.value = depth; l.connect(a); a.connect(target); l.start(t); l.stop(t + dur); };
+    if (vib) lfo(vib[0], vib[1], o.frequency);
+    let src = o;
+    if (shake) { const s = audio.createGain(); s.gain.value = 1 - shake[1] / 2; lfo(shake[0], shake[1] / 2, s.gain); o.connect(s); src = s; }
+    let n = null;
+    if (breath) { n = audio.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const ng = audio.createGain(); ng.gain.value = breath; n.connect(ng); src.connect(g); n = [n, ng]; src.disconnect(g); }
+    for (const [f, q, a] of mouth) {
+      const b = audio.createBiquadFilter(), bg = audio.createGain();
+      b.type = "bandpass"; b.Q.value = q; glide(b.frequency, f, t, dur); bg.gain.value = a;
+      src.connect(b); if (n) n[1].connect(b); b.connect(bg); bg.connect(g);
+    }
+    swell(g, t, dur, vol, Math.min(attack, dur / 3), Math.min(release, dur / 2));
+    g.connect(out);
+    o.start(t); o.stop(t + dur + 0.02);
+    if (n) { n[0].start(t, Math.random() * 0.5); n[0].stop(t + dur + 0.02); }
+  }
+  function hush({ from, to = from, q = 1, dur, vol, at = 0, attack = 0.3 }) {
+    if (!soundOn()) return;
+    const t = audio.currentTime + at, n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    n.buffer = noiseBuf; n.loop = true; f.type = "bandpass"; f.Q.value = q; glide(f.frequency, [from, to], t, dur);
+    swell(g, t, dur, vol, dur * attack, dur * 0.5);
+    n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.02);
+  }
+  // One music box note: a pure tone with a bright, quickly fading ping on top
+  function ding(freq, { vol = 0.2, at = 0, dur = 1.5 } = {}) {
+    if (!soundOn()) return [];
+    const t = audio.currentTime + at;
+    return [[1, 1, 1], [2.001, 0.28, 0.6], [5.4, 0.12, 0.16]].map(([m, a, d]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = freq * m;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * a, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur * d);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + dur * d + 0.02);
+      return o;
+    });
+  }
+  const CALLS = {
+    bunny: () => [0, 0.17].forEach((at, i) => voice({ pitch: [900, 1350 + i * 200, 1000], mouth: [[1400, 1, 1]], wave: "triangle", dur: 0.12, vol: 0.5, at })),
+    bear: () => voice({ pitch: [95, 125, 100, 80], mouth: [[[280, 480, 300], 2, 1.5], [[700, 950, 700], 3, 0.8]], shake: [23, 0.6], dur: 0.8, vol: 1.1 }),
+    cat: () => voice({ pitch: [480, 690, 650, 430], mouth: [[[500, 1150, 950, 500], 3, 1.2], [[2300, 2000, 1400, 1100], 5, 0.7]], vib: [6, 9], dur: 0.62, vol: 0.75, release: 0.2 }),
+    puppy: () => [0, 0.21].forEach(at => voice({ pitch: [420, 640, 330], mouth: [[[700, 1200, 600], 2, 1.3], [2100, 4, 0.4]], breath: 0.12, dur: 0.14, vol: 0.9, attack: 0.01, at })),
+    pig: () => [0, 0.24, 0.42].forEach((at, i) => voice({ pitch: [150, 210, 130], mouth: [[[500, 900, 600], 2, 1.2], [1700, 3, 0.5]], shake: [38, 0.9], breath: 0.5, dur: i ? 0.14 : 0.2, vol: 0.85, at })),
+    lamb: () => voice({ pitch: [350, 390, 370, 330], mouth: [[850, 3, 1.2], [1500, 4, 0.8], [2700, 5, 0.3]], shake: [8.5, 0.75], vib: [8.5, 14], dur: 0.85, vol: 0.75, release: 0.2 }),
+    elephant: () => { voice({ pitch: [310, 520, 700, 640, 480], mouth: [[900, 1.2, 1], [1800, 2, 0.8], [3000, 3, 0.4]], vib: [22, 26], breath: 0.15, dur: 0.85, vol: 0.5, release: 0.25 }); },
+    cow: () => voice({ pitch: [125, 165, 168, 150, 110], mouth: [[[240, 520, 560, 380, 260], 3, 1.6], [[700, 950, 900, 700], 4, 0.6]], vib: [5, 2.5], dur: 1.15, vol: 1.1, attack: 0.12, release: 0.35 }),
+    duck: () => [0, 0.19, 0.36].forEach((at, i) => voice({ pitch: [290 - i * 15, 250 - i * 15, 215], mouth: [[1150, 5, 1.3], [2300, 5, 1], [450, 2, 0.4]], dur: 0.13, vol: 0.85, attack: 0.012, at })),
+  };
+  function giggle(p) {
+    for (let i = 0; i < 5; i++) voice({ pitch: [(640 - i * 28) * p, (520 - i * 28) * p], mouth: [[950, 2, 1], [2500, 4, 0.5]], breath: 0.15, wave: "triangle", dur: 0.085, vol: 0.85, at: i * 0.115 });
+  }
+  const pop = () => voice({ pitch: [380, 980], mouth: [[800, 0.6, 1]], wave: "sine", dur: 0.07, vol: 0.5, attack: 0.005 });
+  const thump = () => voice({ pitch: [170, 75], mouth: [[160, 0.7, 1.4]], wave: "sine", dur: 0.16, vol: 0.7, attack: 0.005 });
+  const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25, E5: 659.25, G5: 783.99 };
+  const chime = () => ding(pick([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.G4]) * 2, { vol: 0.1, dur: 1 });
+
+  const scrubSound = k => { hush({ from: k ? 2300 : 1500, to: k ? 1500 : 2400, q: 1.1, dur: 0.15, vol: 0.2 }); if (Math.random() < 0.25) voice({ pitch: [900, 1250], mouth: [[1400, 1, 1]], wave: "sine", dur: 0.07, vol: 0.14, attack: 0.01 }); };
+  const splash = v => { hush({ from: 900, to: 2800, q: 0.5, dur: 0.5, vol: 0.34 * v, attack: 0.06 }); voice({ pitch: [300, 90], mouth: [[260, 0.7, 1.2]], wave: "sine", dur: 0.2, vol: 0.5 * v, attack: 0.005 }); };
+  const waterSound = dur => { hush({ from: 3400, to: 3000, q: 0.35, dur, vol: 0.2, attack: 0.08 }); hush({ from: 1100, to: 900, q: 0.6, dur, vol: 0.12, attack: 0.08 }); };
+  const squeak = () => [0, 0.16].forEach((at, i) => voice({ pitch: i ? [1500, 1050] : [1050, 1650, 1500], mouth: [[1900, 1.5, 1.2]], wave: "triangle", dur: 0.13, vol: 0.6, attack: 0.01, at }));
+  const boing = () => voice({ pitch: [210, 520], mouth: [[500, 0.6, 1]], wave: "sine", dur: 0.26, vol: 0.4, attack: 0.01 });
+  const shakeSound = () => { for (let i = 0; i < 7; i++) hush({ from: 1300, to: 2200, q: 0.9, dur: 0.1, vol: 0.2, at: i * 0.13 }); };
+  const tune = () => [["C4", 0], ["E4", 0.18], ["G4", 0.36], ["C5", 0.54], ["G4", 0.78], ["C5", 0.96], ["E5", 1.2]].forEach(([k, at]) => ding(NOTE[k] * 2, { vol: 0.12, at }));
+
+  // ---------- Voice ----------
+  // Voice lines are clips in voice/ (made by tools/voices/make_voices.py). Anything
+  // without a clip falls back to the browser's speech voice.
+  const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const voiceFiles = new Map(), voiceClips = new Map();
+  fetch("voice/lines.json").then(r => r.json()).then(list => {
+    for (const s of list) {
+      const p = fetch(`voice/${s}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
+      p.catch(() => {});
+      voiceFiles.set(s, p);
+    }
+  }).catch(() => {});
+  let busyUntil = 0, voiceSrc = null;
+  function say(text, important) {
+    if (!opt.voice.checked) return;
+    const now = performance.now(), s = slug(text);
+    if (!important && now < busyUntil) return;
+    if (!audio || !voiceFiles.has(s)) { if (voiceFiles.size) console.warn("No voice clip for:", text); return speak(text); }
+    if (!voiceClips.has(s)) {
+      // Safari only supports the callback form of decodeAudioData
+      voiceClips.set(s, voiceFiles.get(s).then(data => new Promise((ok, fail) => audio.decodeAudioData(data.slice(0), ok, fail))));
+    }
+    busyUntil = now + 700; // until the clip's real length is known
+    voiceClips.get(s).then(buf => {
+      if (performance.now() - now > 1500 || !opt.voice.checked || !playing) return;
+      if (voiceSrc) try { voiceSrc.stop(); } catch (e) {}
+      const src = audio.createBufferSource(), g = audio.createGain();
+      g.gain.value = 0.7; // leaves room for splashes at the same time
+      src.buffer = buf; src.connect(g); g.connect(audio.destination); src.start();
+      voiceSrc = src;
+      busyUntil = performance.now() + buf.duration * 1000 + 150;
+    }, () => speak(text));
+  }
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    busyUntil = performance.now() + 900;
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.8; u.pitch = 1.1; u.volume = 0.8;
+    speechSynthesis.speak(u);
+  }
+
+  // ---------- The animals ----------
+  // wait -> in (hops into the tub) -> muddy -> soapy -> rinse -> shake -> out (hops out in a towel) -> clean -> leave
+  let time = 0, playing = false, pals = [], queue = [], party = 0, gap = 0, turns = 0;
+  let drops = [], bubbles = [], water = 0, sponge = { x: 0, y: 0, show: 0 }, duck = { v: 0, hop: 0 }, idle = 0;
+
+  function makePal(kind, slot) {
+    return {
+      kind, slot, state: "wait", t: 0, x: 0, y: 0, s: F, rot: 0, rv: 0, pop: 0, popV: 0, look: 0, blink: rand(1, 4), happy: 0, towel: 0, color: slot, dirt: 1, foam: [],
+      mud: MUD.map(([x, y, r], i) => ({ x: x + rand(-0.06, 0.06), y: y + rand(-0.06, 0.06), r, cell: i % 4, rot: rand(0, TAU), hp: 1 })),
+      tummy: TUMMY_MUD.map(([x, y, r], i) => ({ x, y, r, cell: (i + 1) % 4, rot: rand(0, TAU), hp: 1 })),
+    };
+  }
+  function nextPals() {
+    if (queue.length < 3) queue = queue.concat(shuffle(ANIMALS.filter(k => !queue.includes(k) && !pals.some(p => p.kind === k))));
+    pals = queue.splice(0, 3).map(makePal);
+    pals.forEach(p => { const at = restAt(p); p.x = at.x; p.y = at.y; });
+    party = 0; gap = 0.9;
+  }
+  const inTub = p => ["muddy", "soapy", "rinse", "shake"].includes(p.state);
+  const bather = () => pals.find(inTub);
+  function restAt(p) {
+    if (inTub(p) || p.state === "in") return { x: tub.x, y: headY };
+    if (["out", "clean", "leave"].includes(p.state)) return cleanAt[p.slot];
+    const i = pals.filter(o => o.state === "wait").indexOf(p); // the line moves up as friends get in
+    return waitAt[i] || { x: -3 * F, y: (waitAt[1] || waitAt[0]).y };
+  }
+  function setState(p, s) { p.state = s; p.t = 0; p.from = { x: p.x, y: p.y, s: p.s }; }
+  const boop = (p, v = 5) => { p.popV += v; };
+
+  function splashDrops(x, y, n, v, size = 1) {
+    for (let i = 0; i < n; i++) { const a = rand(-Math.PI, 0); drops.push({ x, y, vx: Math.cos(a) * v * S * rand(0.4, 1), vy: Math.sin(a) * v * S * rand(0.5, 1.2), r: rand(0.05, 0.13) * S * size, t: 0, life: rand(0.5, 0.9) }); }
+    if (drops.length > 260) drops.splice(0, drops.length - 260);
+  }
+  function addBubble(x, y, r = rand(0.18, 0.5) * S) { if (bubbles.length < 26) bubbles.push({ x, y, r, vy: rand(0.35, 0.8) * S, ph: rand(0, TAU), t: 0, hue: Math.floor(rand(0, 4)) }); }
+
+  // Rubs at a spot on the screen. Anything near the finger comes clean, and if there's no mud
+  // just there, the closest bit still gets a little cleaner, so every rub counts.
+  let scrubK = 0, scrubNext = 0;
+  function scrub(p, x, y, power) {
+    const lx = (x - p.x) / p.s, ly = (p.y - y) / p.s;
+    idle = 0;
+    if (time > scrubNext) { scrubNext = time + 0.13; scrubSound(scrubK ^= 1); }
+    const left = p.mud.filter(m => m.hp > 0).sort((a, b) => Math.hypot(a.x - lx, a.y - ly) - Math.hypot(b.x - lx, b.y - ly));
+    left.forEach((m, i) => {
+      const near = Math.hypot(m.x - lx, m.y - ly) < 0.85;
+      if (!near && i) return;
+      m.hp -= power * (near ? 1 : 0.5);
+      if (m.hp <= 0) { pop(); boop(p, 1.5); for (let k = 0; k < 2; k++) addBubble(p.x + m.x * p.s, p.y - m.y * p.s, rand(0.14, 0.3) * S); }
+    });
+    // Suds pile up anywhere but on the face
+    for (let i = 0; i < 3; i++) {
+      const fx = lx + rand(-0.4, 0.4) * i, fy = ly + rand(-0.4, 0.4) * i;
+      const onFace = Math.hypot(fx / 0.8, (fy + 0.14) / 0.62) < 1, inside = Math.hypot(fx / 1.15, fy / 1.15) < 1;
+      if (inside && !onFace && p.foam.length < 30 && !p.foam.some(f => Math.hypot(f.x - fx, f.y - fy) < 0.24)) p.foam.push({ x: fx, y: fy, r: rand(0.3, 0.5), cell: Math.floor(rand(0, 4)), rot: rand(0, TAU), k: 0, slide: 0 });
+    }
+    if (Math.random() < 0.12) addBubble(x, y);
+    p.rv += clamp(lx, -1, 1) * 0.25; p.happy = 0.5;
+    if (p.state === "muddy" && !p.mud.some(m => m.hp > 0)) {
+      setState(p, "soapy"); shower.pop = 1; chime(); giggle(p.kind.pitch);
+      say("Tap the shower!", true);
+    } else if (p.state === "muddy" && !p.said) { p.said = true; say("Scrub, scrub, scrub!"); }
+  }
+  function turnOnShower() {
+    const p = bather();
+    idle = 0; shower.pop = 1;
+    if (water > 0.3) return;
+    if (!p) { water = 1.1; waterSound(1.1); return; }
+    if (p.state === "soapy") { setState(p, "rinse"); water = 2.7; waterSound(2.7); say("Splish, splash!", true); giggle(p.kind.pitch); }
+    else if (p.state === "muddy") { // too soon, but it's fun anyway and helps a little
+      water = 1.5; waterSound(1.5); giggle(p.kind.pitch); p.mud.forEach(m => { if (m.hp > 0) m.hp = Math.max(0.15, m.hp - 0.25); });
+    }
+  }
+  function tapPal(p) {
+    boop(p); p.happy = 1.2;
+    CALLS[p.kind.id]();
+    if (p.state === "clean") { setTimeout(() => giggle(p.kind.pitch), 250); if (p.hop <= 0 || !p.hop) p.hopV = 5; }
+    else p.rv += rand(-3, 3);
+  }
+
+  function updatePal(p, dt) {
+    p.t += dt; p.blink -= dt; p.happy -= dt;
+    if (p.blink < -0.13) p.blink = rand(1.8, 4.5);
+    p.popV += (-p.pop * 160 - p.popV * 11) * dt; p.pop += p.popV * dt;
+    p.rv += (-p.rot * 70 - p.rv * 7) * dt; p.rot += p.rv * dt;
+    p.hopV = (p.hopV || 0) - 22 * dt; p.hop = Math.max(0, (p.hop || 0) + p.hopV * dt); if (!p.hop) p.hopV = Math.max(0, p.hopV);
+    const left = p.mud.reduce((a, m) => a + Math.max(0, m.hp), 0) / p.mud.length;
+    p.dirt += (left - p.dirt) * Math.min(1, dt * 5);
+    const wet = water > 0 && inTub(p);
+    for (const f of p.foam) {
+      f.k += (1 - f.k) * Math.min(1, dt * 9);
+      if (wet && (p.state !== "muddy" || Math.random() < 0.5)) f.slide += dt * rand(0.6, 2.2);
+    }
+    p.foam = p.foam.filter(f => f.slide < 1.5);
+    const at = restAt(p);
+    if (p.state === "wait") { const k = Math.min(1, dt * 5); p.x += (at.x - p.x) * k; p.y += (at.y - p.y) * k; p.s = F; }
+    else if (p.state === "in" || p.state === "out") {
+      const k = Math.min(1, p.t / 0.95), to = p.state === "in" ? S : F, top = p.state === "in" ? 2.1 : 2.6;
+      p.x = lerp(p.from.x, at.x, k); p.s = lerp(p.from.s, to, ease(k)); p.y = lerp(p.from.y, at.y, k) - Math.sin(k * Math.PI) * top * S;
+      if (p.state === "out" && k > 0.42 && !p.towel) { p.towel = 0.01; pop(); }
+      if (k >= 1) {
+        if (p.state === "in") {
+          setState(p, "muddy"); idle = 0; boop(p, -5); splash(1); splashDrops(tub.x, tub.y, 26, 6);
+          for (let i = 0; i < 4; i++) addBubble(tub.x + rand(-2, 2) * S, tub.y);
+          say(`Uh oh! Muddy ${p.kind.name}!`, true); p.rv += 2;
+        } else { setState(p, "clean"); thump(); boop(p, -5); say(`All clean, ${p.kind.name}!`, true); p.happy = 2; gap = 1.5; }
+      }
+    } else if (inTub(p)) {
+      p.x = at.x; p.s = S; p.y = at.y + Math.sin(time * 1.6) * 0.04 * S;
+      if (p.state === "soapy" && p.t > 15) turnOnShower(); // nobody tapped? It rinses anyway
+      if (p.state === "rinse" && p.t > 2.9) { p.foam = []; setState(p, "shake"); shakeSound(); say("Shake, shake, shake!", true); }
+      if (p.state === "shake") {
+        p.rot = Math.sin(p.t * 42) * 0.2 * Math.min(1, p.t * 6) * clamp((1.1 - p.t) * 5, 0, 1); p.rv = 0;
+        if (p.t < 0.95 && Math.random() < dt * 60) splashDrops(p.x + rand(-1.1, 1.1) * S, p.y + rand(-1, 0.6) * S, 2, 5, 0.9);
+        if (p.t > 1.1 && !p.fluffed) { p.fluffed = true; boop(p, 7); p.happy = 2; chime(); }
+        if (p.t > 1.75) { setState(p, "out"); boing(); splash(0.5); splashDrops(tub.x, tub.y, 12, 4.5); p.tummy = []; }
+      }
+    } else if (p.state === "leave") {
+      if (p.t > 0) { p.x += dt * W * 0.28; if (!p.hop) { p.hopV = 4.2; if (p.x < W) thump(); } }
+    }
+    if (p.towel) p.towel = Math.min(1, p.towel + dt * 5);
+  }
+
+  function face(p) {
+    if (p.state === "shake" && p.t < 1.05) return CLOSED;
+    if (water > 0 && inTub(p)) return p.state === "rinse" ? HAPPY : CLOSED;
+    return p.happy > 0 || p.state === "in" || p.state === "out" || (party > 0 && p.state === "clean") ? HAPPY : p.blink < 0 ? CLOSED : OPEN;
+  }
+  function drawMud(list) {
+    for (const m of list) if (m.hp > 0) {
+      const k = 0.45 + 0.55 * Math.min(1, m.hp);
+      ctx.save(); ctx.translate(m.x, -m.y); ctx.rotate(m.rot); ctx.globalAlpha = Math.min(1, m.hp * 2.2); ctx.scale(m.r * k, m.r * k * 0.95);
+      const u = unit; unit = S * 0.45; sprite("mud", m.cell, [0, 0, 1.2]); unit = u;
+      ctx.restore();
+    }
+  }
+  function drawPal(p) {
+    const floor = ["wait", "clean", "leave"].includes(p.state);
+    if (floor) shadow(p.x, p.y + 3.15 * p.s, 1.5 * p.s, 0.3 * p.s, 1 / (1 + p.hop));
+    ctx.save();
+    ctx.translate(p.x, p.y - p.hop * p.s);
+    unit = p.s > (S + F) / 2 ? S : F;
+    const sq = clamp(p.pop, -0.35, 0.35) * 0.5, base = inTub(p) ? 1.5 : 3.2;
+    ctx.scale(p.s, p.s); ctx.translate(0, base); ctx.scale(1 - sq * 0.6, 1 + sq); ctx.translate(0, -base);
+    const fur = p.dirt * 0.85;
+    sprite(p.kind.id, BODY, BODY_BOX, fur);
+    drawMud(p.tummy);
+    if (p.towel) {
+      ctx.save(); ctx.translate(0, 1.85); ctx.scale(ease(p.towel), ease(p.towel)); ctx.translate(0, -1.85);
+      sprite("wrap", p.color, BODY_BOX); ctx.restore();
+    }
+    ctx.translate(0, 0.8); ctx.rotate(p.rot); ctx.translate(0, -0.8);
+    sprite(p.kind.id, face(p), HEAD_BOX, fur);
+    drawMud(p.mud);
+    for (const f of p.foam) {
+      const r = f.r * (0.3 + 0.7 * f.k) * (1 - f.slide / 2);
+      ctx.save(); ctx.globalAlpha = clamp(1.6 - f.slide, 0, 1); ctx.translate(f.x, -f.y + f.slide); ctx.rotate(f.rot); ctx.scale(r, r);
+      const u = unit; unit = S * 0.45; sprite("foam", f.cell, [0, 0, 1.2]); unit = u; ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Tub, shower and suds ----------
+  let suds = 0.35; // how high the bubble bath is heaped
+  const SUDS = [[-2.35, 0.42, 0], [-1.75, 0.55, 1], [-1.15, 0.5, 2], [-0.5, 0.46, 3], [0.15, 0.5, 0], [0.8, 0.46, 1], [1.4, 0.54, 2], [2, 0.5, 3], [2.5, 0.36, 1]];
+  function drawTub(front) {
+    ctx.save(); ctx.translate(tub.x, tub.y); ctx.scale(S, S); unit = S;
+    sprite("tub", front ? 1 : 0, TUB_BOX); ctx.restore();
+  }
+  function drawSuds() {
+    for (const [x, r, cell] of SUDS) {
+      const k = r * (0.75 + 0.55 * suds);
+      ctx.save(); ctx.translate(tub.x + x * S, tub.y + (0.1 - 0.16 * suds) * S + Math.sin(time * 1.4 + x * 2) * 0.03 * S); ctx.scale(k * S, k * S);
+      unit = S * 0.6; sprite("foam", cell, [0, 0, 1.2]); ctx.restore();
+    }
+  }
+  const duckPos = () => ({ x: tub.x + 2.05 * S, y: tub.y - 0.55 * S - duck.hop * S + Math.sin(time * 1.8) * 0.05 * S });
+  function drawDuck() {
+    const d = duckPos();
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(Math.sin(time * 1.3) * 0.07 + duck.hop * 0.3); ctx.scale(0.62 * S, 0.62 * S); unit = 0.62 * S;
+    sprite("rubber-duck", 0, [0, 0.1, 1.3]); ctx.restore();
+  }
+  function drawWater() {
+    if (water <= 0) return;
+    const top = shower.y + 0.5 * S, bottom = tub.y - 0.05 * S, a = Math.min(1, water * 4);
+    ctx.lineCap = "round";
+    for (let i = 0; i < 34; i++) {
+      const u = (i * 0.618) % 1 * 2 - 1, k = (time * 2.1 + i * 0.37) % 1, x0 = shower.x + u * 0.85 * S, x1 = tub.x + u * 1.7 * S;
+      const at = q => [lerp(x0, x1, q), lerp(top, bottom, q * q * 0.35 + q * 0.65)], q0 = k, q1 = Math.min(1, k + 0.16);
+      ctx.strokeStyle = i % 3 ? `rgba(160, 218, 250, ${0.7 * a})` : `rgba(255, 255, 255, ${0.8 * a})`; ctx.lineWidth = (0.05 + 0.03 * (i % 3)) * S;
+      ctx.beginPath(); ctx.moveTo(...at(q0)); ctx.lineTo(...at(q1)); ctx.stroke();
+    }
+  }
+  function drawShower() {
+    const p = bather(), call = p && p.state === "soapy" ? Math.abs(Math.sin(time * 3.2)) : 0;
+    ctx.save(); ctx.translate(shower.x, shower.y);
+    if (call) { const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 2.2 * S); g.addColorStop(0, `rgba(255, 246, 190, ${0.5 + 0.35 * call})`); g.addColorStop(1, "rgba(255, 246, 190, 0)"); ctx.fillStyle = g; ctx.fillRect(-2.2 * S, -2.2 * S, 4.4 * S, 4.4 * S); }
+    ctx.rotate(Math.sin(time * 22) * 0.06 * shower.pop + (call ? Math.sin(time * 6.4) * 0.07 : 0));
+    const k = S * 0.85 * (1 + 0.1 * shower.pop + 0.07 * call); ctx.scale(k, k); unit = S * 0.85;
+    sprite("shower", 0, [0.35, 0.35, 1.75]); ctx.restore();
+  }
+  const bubbleArt = [];
+  function bubbleImage(i) {
+    if (bubbleArt[i]) return bubbleArt[i];
+    const col = ["120,200,255", "255,160,205", "255,214,120", "150,235,205"][i], [c, g] = blank(200, 200);
+    const ring = g.createRadialGradient(100, 100, 30, 100, 100, 97);
+    ring.addColorStop(0, "rgba(255,255,255,.08)"); ring.addColorStop(0.72, `rgba(${col},.22)`); ring.addColorStop(0.95, `rgba(${col},.75)`); ring.addColorStop(1, `rgba(${col},.4)`);
+    g.fillStyle = ring; g.beginPath(); g.arc(100, 100, 97, 0, TAU); g.fill();
+    g.fillStyle = "rgba(255,255,255,.9)"; g.beginPath(); g.ellipse(65, 58, 22, 13, -0.7, 0, TAU); g.fill();
+    g.fillStyle = "rgba(255,255,255,.45)"; g.beginPath(); g.ellipse(140, 146, 12, 7, -0.7, 0, TAU); g.fill();
+    return bubbleArt[i] = c;
+  }
+  const bubbleX = b => b.x + Math.sin(time * 1.6 + b.ph) * 0.18 * S;
+  function popBubble(b) { bubbles.splice(bubbles.indexOf(b), 1); pop(); splashDrops(bubbleX(b), b.y, 5, 2, 0.6); }
+  const bubbleAt = (x, y) => bubbles.find(b => Math.hypot(bubbleX(b) - x, b.y - y) < Math.max(b.r * 1.25, 24));
+
+  function updateScene(dt) {
+    water = Math.max(0, water - dt); shower.pop = Math.max(0, shower.pop - dt * 1.6); idle += dt;
+    duck.v -= 20 * dt; duck.hop = Math.max(0, duck.hop + duck.v * dt); if (!duck.hop) duck.v = Math.max(0, duck.v);
+    const p = bather(), goal = p ? 0.35 + 0.65 * (1 - p.dirt) : 0.35;
+    suds += (goal - suds) * Math.min(1, dt * 2);
+    if (water > 0 && Math.random() < dt * 40) splashDrops(tub.x + rand(-1, 1) * S, (p ? p.y - 1 * S : tub.y), 1, 3, 0.8);
+    if (Math.random() < dt * (party > 0 ? 7 : 0.35)) addBubble(party > 0 ? rand(0, W) : tub.x + rand(-2.4, 2.4) * S, party > 0 ? H + 0.3 * S : tub.y - 0.2 * S);
+    for (const d of drops) { d.t += dt; d.vy += 14 * S * dt; d.x += d.vx * dt; d.y += d.vy * dt; }
+    drops = drops.filter(d => d.t < d.life);
+    for (const b of bubbles) { b.t += dt; b.y -= b.vy * dt; }
+    bubbles = bubbles.filter(b => b.y > -b.r * 2);
+    sponge.show = Math.max(0, sponge.show - dt * 3);
+
+    if (!playing) return;
+    if (party > 0) {
+      party -= dt;
+      for (const q of pals) if (q.state === "clean" && !q.hop && Math.random() < dt * 1.6) q.hopV = 4.5;
+      if (party <= 0) pals.forEach(q => { setState(q, "leave"); q.t = -0.25 * (2 - q.slot); });
+    } else if (pals.length && pals.every(q => q.state === "leave")) {
+      if (pals.every(q => q.x > W + 3 * F)) { nextPals(); pals.forEach((q, i) => { q.x = -(2.5 + i * 2.5) * F; }); gap = 1.6; }
+    } else if (!pals.some(q => inTub(q) || q.state === "in" || q.state === "out")) {
+      gap -= dt;
+      const next = pals.find(q => q.state === "wait");
+      if (gap <= 0 && next) { setState(next, "in"); boing(); }
+      else if (gap <= 0) { party = 8; tune(); say("Everybody's clean!", true); }
+    }
+  }
+
+  // ---------- Input ----------
+  const EXIT_ZONE = 90, EXIT_HOLD = 2;
+  let exitHold = null; // {id, t}
+  const fingers = new Map(); // id -> where it last was
+  const hits = (p, x, y) => Math.abs(x - p.x) < 1.5 * p.s && y > p.y - 1.9 * p.s && y < p.y + 3.4 * p.s;
+  function tap(x, y) {
+    // The shower comes before the bubbles that drift up past it
+    const b = bubbleAt(x, y); if (b) popBubble(b);
+    if (Math.abs(x - shower.x) < 1.35 * S && y < shower.y + 0.75 * S && y > shower.y - 2 * S) return turnOnShower();
+    if (b) return;
+    const d = duckPos(); if (Math.hypot(x - d.x, y - d.y) < 0.75 * S) { if (!duck.hop) duck.v = 5; squeak(); return; }
+    const friend = pals.find(p => ["wait", "clean"].includes(p.state) && hits(p, x, y)); if (friend) return tapPal(friend);
+    const p = bather();
+    if (p && Math.abs(x - p.x) < 3 * S && y > p.y - 2.3 * S && y < tub.y + 2.6 * S && (p.state === "muddy" || p.state === "soapy")) { boop(p, 2); scrub(p, x, y, 0.36); sponge.x = x; sponge.y = y; sponge.show = 1.3; return; }
+    // Anywhere else still makes a bubble
+    addBubble(x, y); chime(); idle = Math.min(idle, 3);
+  }
+  const inCorner = e => e.clientX > W - EXIT_ZONE && e.clientY < EXIT_ZONE;
+  canvas.addEventListener("pointerdown", e => {
+    if (!playing) return;
+    e.preventDefault(); initAudio();
+    if (inCorner(e)) { exitHold = { id: e.pointerId, t: 0 }; return; }
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    tap(e.clientX, e.clientY);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (exitHold && exitHold.id === e.pointerId && !inCorner(e)) exitHold = null;
+    const f = fingers.get(e.pointerId); if (!f || !playing) return;
+    const x = e.clientX, y = e.clientY, moved = Math.hypot(x - f.x, y - f.y) / S;
+    if (moved < 0.06) return;
+    f.x = x; f.y = y;
+    const b = bubbleAt(x, y); if (b) popBubble(b);
+    const p = bather();
+    if (p && (p.state === "muddy" || p.state === "soapy") && Math.abs(x - p.x) < 2.6 * S && y > p.y - 2.6 * S && y < tub.y + 1.5 * S) { sponge.x = x; sponge.y = y; sponge.show = 1.3; scrub(p, x, y, Math.min(0.3, moved * 0.22)); }
+  });
+  const endPointer = e => { fingers.delete(e.pointerId); if (exitHold && exitHold.id === e.pointerId) exitHold = null; };
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  window.addEventListener("keydown", e => {
+    if (!playing) return;
+    e.preventDefault(); if (e.repeat) return;
+    initAudio();
+    // Any key scrubs, or turns on the shower once the mud is gone
+    const p = bather();
+    if (p && p.state === "muddy") { const m = p.mud.find(q => q.hp > 0) || p.mud[0]; tap(p.x + m.x * S, p.y - m.y * S); }
+    else if (p && p.state === "soapy") turnOnShower();
+    else tap(rand(0.1, 0.8) * W, rand(0.1, 0.4) * H);
+  });
+  window.addEventListener("contextmenu", e => e.preventDefault());
+  document.addEventListener("gesturestart", e => e.preventDefault()); // iOS pinch
+  window.addEventListener("beforeunload", e => { if (playing) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ---------- Start / stop ----------
+  const startEl = $("start"), playBtn = $("play");
+  let wakeLock = null;
+  const lock = async () => { try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {} };
+  function reset() { drops = []; bubbles = []; fingers.clear(); water = 0; idle = 0; sponge.show = 0; queue = shuffle(ANIMALS); pals = []; nextPals(); }
+  playBtn.addEventListener("click", async () => {
+    saveOpts();
+    initAudio();
+    if ("speechSynthesis" in window) {
+      // iOS only allows speech after a first utterance inside a tap
+      speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+    }
+    startEl.classList.add("hidden");
+    reset();
+    playing = true;
+    setTimeout(() => { if (playing) say("Bath time!", true); }, 700);
+    const el = document.documentElement;
+    try { await (el.requestFullscreen || el.webkitRequestFullscreen).call(el); } catch (e) {}
+    lock();
+  });
+  function stop() {
+    playing = false; exitHold = null;
+    if (voiceSrc) try { voiceSrc.stop(); } catch (e) {}
+    startEl.classList.remove("hidden");
+    try { if (document.fullscreenElement) document.exitFullscreen(); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); } catch (e) {}
+    try { wakeLock && wakeLock.release(); } catch (e) {}
+    wakeLock = null;
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    showcase();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { wakeLock = null; if (audio) audio.suspend(); }
+    else { if (audio) audio.resume(); if (playing && !wakeLock) lock(); }
+  });
+  // Behind the start screen, someone is already in the tub
+  function showcase() {
+    reset();
+    const p = pals[0]; p.state = "muddy"; p.x = tub.x; p.y = headY; p.s = S;
+    pals.forEach(q => { const at = restAt(q); q.x = at.x; q.y = at.y; });
+  }
+
+  // ---------- Frame ----------
+  const FRAME = 1000 / 60;
+  let last = performance.now(), due = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    // 60 frames a second is plenty, even on faster screens. "due" keeps the average right
+    // on ones that don't divide evenly by 60, and the slack absorbs small timing wobbles.
+    if (now < due - 3) return;
+    due = Math.max(due + FRAME, now);
+    const dt = clamp((now - last) / 1000, 0, 0.05);
+    last = now; time += dt;
+    updateScene(dt);
+    for (const p of pals) updatePal(p, dt);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(room, 0, 0);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    shadow(tub.x, tub.y + 3.25 * S, 2.7 * S, 0.3 * S, 1);
+    // A hopping friend passes behind the front of the tub only near the end of its jump in, or the start of its jump out
+    const behind = p => inTub(p) || (p.state === "in" && p.t > 0.62) || (p.state === "out" && p.t < 0.3);
+    drawTub(false);
+    pals.filter(behind).forEach(drawPal);
+    drawDuck(); drawSuds(); drawTub(true);
+    const p = bather();
+    if (p) { ctx.save(); ctx.translate(tub.x, tub.y + 0.12 * S - Math.abs(p.pop) * 0.3 * S); ctx.scale(S, S); unit = S; sprite(p.kind.id, PAWS, PAW_BOX, p.dirt * 0.85); ctx.restore(); }
+    drawWater(); drawShower();
+    pals.filter(q => !behind(q)).sort((a, b) => a.y - b.y).forEach(drawPal);
+
+    for (const d of drops) {
+      ctx.globalAlpha = Math.min(1, (d.life - d.t) * 5); ctx.fillStyle = "#a9dcf7"; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(d.x - d.r * 0.3, d.y - d.r * 0.3, d.r * 0.35, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Nobody scrubbing? The sponge shows how it's done
+    let sx = sponge.x, sy = sponge.y, sa = Math.min(1, sponge.show);
+    if (playing && p && p.state === "muddy" && idle > 4.5) { const k = (idle - 4.5) % 4.5; sa = clamp(Math.min(k, 3 - k) * 3, 0, 1); sx = p.x + Math.sin(k * 6) * 0.8 * S; sy = p.y - 0.55 * S; }
+    if (sa > 0.01) { ctx.save(); ctx.globalAlpha = sa; ctx.translate(sx, sy); ctx.rotate(Math.sin(time * 9) * 0.1); ctx.scale(0.75 * S, 0.75 * S); unit = 0.75 * S; sprite("sponge", 0, [0, 0, 1.3]); ctx.restore(); }
+    for (const b of bubbles) { const r = b.r * Math.min(1, b.t * 5); ctx.drawImage(bubbleImage(b.hue), bubbleX(b) - r, b.y - r, r * 2, r * 2); }
+
+    if (playing) {
+      // Grown-up exit: hold top-right corner
+      const cx = W - 34, cy = 34;
+      ctx.globalAlpha = 0.28; ctx.fillStyle = "#17495e"; ctx.beginPath(); ctx.arc(cx, cy, 13, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      if (exitHold) {
+        exitHold.t += dt;
+        ctx.strokeStyle = "#ffd977"; ctx.lineWidth = 6; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.arc(cx, cy, 22, -Math.PI / 2, -Math.PI / 2 + (exitHold.t / EXIT_HOLD) * TAU); ctx.stroke();
+        if (exitHold.t >= EXIT_HOLD) stop();
+      }
+    }
+  }
+
+  window.addEventListener("resize", () => { if (art.tub) resize(); });
+  Promise.all([...Object.entries(SHEETS).map(([n, s]) => load(n, s)), ...ANIMALS.map(a => load(a.id, [4, 2], "../NightNight/art/"))]).then(() => {
+    resize(); showcase();
+    playBtn.disabled = false; $("playText").textContent = "Play";
+    requestAnimationFrame(frame);
+  }).catch(e => { console.error(e); $("playText").textContent = "Couldn't load. Refresh to retry."; });
+})();
+</script>
+</body>
+</html>

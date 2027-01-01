@@ -189,6 +189,37 @@ Soft and sleepy, nearly a whisper, except the last two.
 | 15 | Good morning! | `good-morning.mp3` |
 | 16 | Wake up, everybody! | `wake-up-everybody.mp3` |
 
+## Bath Time (24 lines)
+
+Bright and giggly.
+
+| # | Line | File |
+|---|---|---|
+| 1 | Bath time! | `bath-time.mp3` |
+| 2 | Scrub, scrub, scrub! | `scrub-scrub-scrub.mp3` |
+| 3 | Uh oh! Muddy bunny! | `uh-oh-muddy-bunny.mp3` |
+| 4 | Uh oh! Muddy bear! | `uh-oh-muddy-bear.mp3` |
+| 5 | Uh oh! Muddy kitty! | `uh-oh-muddy-kitty.mp3` |
+| 6 | Uh oh! Muddy puppy! | `uh-oh-muddy-puppy.mp3` |
+| 7 | Uh oh! Muddy piggy! | `uh-oh-muddy-piggy.mp3` |
+| 8 | Uh oh! Muddy lamb! | `uh-oh-muddy-lamb.mp3` |
+| 9 | Uh oh! Muddy elephant! | `uh-oh-muddy-elephant.mp3` |
+| 10 | Uh oh! Muddy cow! | `uh-oh-muddy-cow.mp3` |
+| 11 | Uh oh! Muddy duck! | `uh-oh-muddy-duck.mp3` |
+| 12 | Tap the shower! | `tap-the-shower.mp3` |
+| 13 | Splish, splash! | `splish-splash.mp3` |
+| 14 | Shake, shake, shake! | `shake-shake-shake.mp3` |
+| 15 | All clean, bunny! | `all-clean-bunny.mp3` |
+| 16 | All clean, bear! | `all-clean-bear.mp3` |
+| 17 | All clean, kitty! | `all-clean-kitty.mp3` |
+| 18 | All clean, puppy! | `all-clean-puppy.mp3` |
+| 19 | All clean, piggy! | `all-clean-piggy.mp3` |
+| 20 | All clean, lamb! | `all-clean-lamb.mp3` |
+| 21 | All clean, elephant! | `all-clean-elephant.mp3` |
+| 22 | All clean, cow! | `all-clean-cow.mp3` |
+| 23 | All clean, duck! | `all-clean-duck.mp3` |
+| 24 | Everybody's clean! | `everybody-s-clean.mp3` |
+
 ## Tap Tap Zoo (17 lines)
 
 Already recorded, so skip: dog, cat, cow, pig, duck, frog, lion, sheep, horse, chicken, owl, bee, monkey.

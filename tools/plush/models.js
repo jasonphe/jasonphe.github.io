@@ -934,7 +934,151 @@ S hard(vec3 p) { return NONE; }`,
   },
 ];
 
+// ---- Bath Time ----
+// The animals themselves are Night Night's sheets. Toy units again: a head is about 2 wide.
+const bath = (name, w, h, cols, tilt, cells, code) => ({ name, dir: "BathTime/art", w, h, cols, tilt, cells, code });
+const parts = (n, box) => Array.from({ length: n }, (_, part) => ({ box, part }));
+const NO_FUR = "S fur(vec3 p) { return NONE; }", NO_HARD = "S hard(vec3 p) { return NONE; }";
+const BATH = [
+  // The whole tub, then just its front half, so an animal can sit in between. The rim is at y = 0
+  bath("tub", 1100, 660, 1, 0.17, parts(2, [0, -1.45, 3.5, 2.1]), `${NO_FUR}
+S hard(vec3 p) {
+  vec3 e = p * vec3(1., 1., 2.5); float r = length(e.xz), y = clamp(-p.y / 2.8, 0., 1.);
+  float R = mix(2.95, 1.95, y * y * .75 + y * .25);
+  float d = smax(max(r - R, -(r - R + .16)), max(p.y, -p.y - 2.8), .06);
+  d = min(d, max(r - R + .05, abs(p.y + 2.7) - .1));
+  vec3 c = r < R - .08 ? hex(0xffffff) : hex(0x86d3cf);
+  float band = abs(p.y + .62 + .07 * sin(atan(e.x, e.z) * 16.)) - .09;
+  if (band < 0. && r > R - .08) c = hex(0xfdf6ea);
+  S s = S(d * .36, c, 0., .45);
+  s = N(s, S((length(vec2(r - 2.98, p.y * 1.0)) - .17) * .38, hex(0xfffdf8), 0., .5));
+  vec3 q = mx(p);
+  float f = smin(length(q - vec3(1.62, -2.86, .42)) - .24, ell(q - vec3(1.78, -3.14, .5), vec3(.34, .2, .3)), .12);
+  s = N(s, S(f, hex(0xf3c04f), 0., .6));
+  if (uPart == 1) s.d = max(s.d, -p.z);
+  return s;
+}`),
+  bath("shower", 620, 620, 1, 0.02, [{ box: [0.35, 0.35, 1.75, 1.75] }], `${NO_FUR}
+S hard(vec3 p) {
+  vec3 q = mx(p);
+  float pipe = smin(cap(p, vec3(0., .5, 0.), vec3(0., 1.15, -.1), .13), cap(p, vec3(0., 1.15, -.1), vec3(.5, 1.5, -.2), .13), .2);
+  pipe = smin(pipe, cap(p, vec3(.5, 1.5, -.2), vec3(1.7, 1.5, -.4), .13), .2);
+  S s = S(pipe, hex(0xdfe6ee), 0., .7);
+  s = N(s, S(ell(p - vec3(1.75, 1.5, -.3), vec3(.2, .36, .36)), hex(0xffffff), 0., .5)); // where it meets the wall
+  s = N(s, S(length((p - vec3(0., .68, 0.)) / vec3(1., .6, 1.)) * .6 - .17, hex(0xffffff), 0., .5));
+  float dome = smax(ell(p - vec3(0., -.42, 0.), vec3(1.0, 1.02, .92)), -(p.y + .42), .12);
+  s = N(s, S(dome, hex(0xffcf52), 0., .35));
+  float e = length(p.xz);
+  s = N(s, S(length(vec2(max(e - .92, 0.), p.y + .46)) - .11, hex(0xffffff), 0., .5));
+  // A sleepy smile
+  float surf = length(p - vec3(0., -.42, 0.)) - .96;
+  if (p.z > 0.) {
+    s = N(s, S(ell(q - vec3(.3, .02, .78), vec3(.085, .11, .1)), hex(0x1a0f0c), 0., 1.));
+    vec3 m = p - vec3(0., -.1, .0); float a = arc(m.xy, vec2(0., 0.), .14, .1);
+    s = N(s, S(max(length(vec2(a, p.z - .87)) - .03, -2.), hex(0x6b3a1c), 0., .1));
+    s = N(s, S(ell(q - vec3(.53, -.12, .7), vec3(.11, .07, .05)), hex(0xf79a8a), 0., 0.));
+  }
+  return s;
+}`),
+  bath("foam", 240, 240, 4, 0.1, parts(4, [0, 0, 1.2, 1.2]), `${NO_FUR}
+S hard(vec3 p) {
+  float d = length(p - vec3(0., -.1, -.1)) - .5, k = float(uPart); float n = 0.;
+  for (int i = 0; i < 15; i++) {
+    float f = float(i), a = f * 2.4 + k * 1.7, r = .2 + .46 * sqrt(f / 15.);
+    vec3 c = vec3(cos(a) * r, sin(a) * r * .8 - .05, .28 - r * .35); float b = .2 + .13 * h31(vec3(f, k, 3.));
+    d = smin(d, length(p - c) - b, .025);
+  }
+  vec3 c = mix(hex(0xdcefff), hex(0xffffff), smoothstep(-.7, .2, p.y));
+  return S(d, c, 0., .3);
+}`),
+  bath("mud", 240, 240, 4, 0.05, parts(4, [0, 0, 1.2, 1.2]), `${NO_FUR}
+S hard(vec3 p) {
+  float k = float(uPart), d = ell(p, vec3(.68, .6, .3));
+  for (int i = 0; i < 7; i++) {
+    float f = float(i), a = f * .9 + k * .8, r = .4 + .24 * h31(vec3(f, k, 1.)), b = .22 + .14 * h31(vec3(f, k, 2.));
+    vec3 c = vec3(cos(a) * r, sin(a) * r, 0.);
+    d = smin(d, ell(p - c, vec3(b, b, .2)), .16);
+  }
+  return S(d, mix(hex(0x2c180d), hex(0x472a17), smoothstep(-.05, .3, p.z + .06 * sin(p.x * 6. + k) * sin(p.y * 5.))), 0., .3);
+}`),
+  // Worn over an animal's body sheet, so its own feet stick out below
+  bath("wrap", 560, 560, 3, 0, parts(3, [0, -1.75, 2, 2]), `
+S fur(vec3 p) {
+  vec3 c = uPart == 0 ? hex(0xf7a8bd) : uPart == 1 ? hex(0x8fc9ef) : hex(0xffd77a), l = mix(c, vec3(1.), .72);
+  float fold = .03 * sin(atan(p.x, p.z) * 11.) * smoothstep(-1.2, -2.4, p.y);
+  float d = ell(p - vec3(0., -1.85, -.05), vec3(1.42, 1.25, 1.02)) - fold; d = smax(d, -p.y - 2.66, .12);
+  float over = p.x * .8 + p.y + 1.55; // the flap folded across the front
+  vec3 col = abs(p.y + 2.34) < .07 || abs(p.y + 2.12) < .035 ? l : c;
+  if (p.z > 0. && abs(over) < .07) col = l;
+  if (p.z > 0. && over < 0.) d += .05;
+  S s = S(d * .9, col, .085, 0.);
+  vec3 n = rx(p - vec3(0., -.98, .05), -.2);
+  return U(s, S(length(vec2(length(n.xz * vec2(.92, 1.)) - .74, n.y)) - .21, l, .09, 0.), .05);
+}
+${NO_HARD}`),
+  bath("rubber-duck", 300, 300, 1, 0.1, [{ box: [0, 0.1, 1.3, 1.3] }], `${NO_FUR}
+S hard(vec3 p) {
+  vec3 q = mx(p), Y = hex(0xffd23e);
+  float d = smin(ell(p - vec3(.1, -.45, 0.), vec3(.95, .55, .62)), ell(rz(p - vec3(.85, -.22, 0.), .6), vec3(.4, .22, .3)), .15);
+  d = smin(d, length(p - vec3(-.32, .38, .1)) - .55, .1);
+  S s = S(d, Y, 0., .4);
+  s = N(s, S(ell(rz(p - vec3(.28, -.38, .55), -.25), vec3(.42, .26, .14)), Y * .95, 0., .4));
+  s = N(s, S(smin(ell(p - vec3(-.42, .28, .68), vec3(.24, .07, .2)), ell(p - vec3(-.42, .2, .64), vec3(.19, .06, .17)), .02), hex(0xf5822c), 0., .4));
+  s = N(s, S(min(ell(p - vec3(-.6, .5, .52), vec3(.075, .1, .07)), ell(p - vec3(-.18, .5, .62), vec3(.075, .1, .07))), hex(0x1a0f0c), 0., 1.));
+  return s;
+}`),
+  bath("sponge", 300, 300, 1, 0.1, [{ box: [0, 0, 1.3, 1.3] }], `${NO_FUR}
+S hard(vec3 p) {
+  vec3 u = rz(ry(p, -.25), .18); float d = box(u, vec3(.92, .62, .3), .2);
+  vec2 g = u.xy * 3.1 + .3, i = floor(g), f = fract(g) - .5 - .4 * (vec2(h31(vec3(i, 1.)), h31(vec3(i, 7.))) - .5);
+  float hole = length(vec3(f / 3.1, (u.z - .31) * .8)) - .035 - .07 * h31(vec3(i, 4.));
+  float o = smax(d, -hole, .05);
+  return S(o * .8, hole < .02 ? hex(0xe09a2c) : hex(0xffcf52), 0., .08);
+}`),
+  // One wall tile, repeated by the game. The neighbors are modelled too, so the edges line up
+  bath("tile", 220, 220, 3, 0, parts(3, [0, 0, 1, 1]), `${NO_FUR}
+S hard(vec3 p) {
+  vec3 q = vec3(mod(p.xy + 1., 2.) - 1., p.z); float d = min(box(q, vec3(.965, .965, .2), .09), p.z + .1 + .06);
+  bool me = abs(p.x) < 1. && abs(p.y) < 1.;
+  vec3 c = d == p.z + .16 ? hex(0xe6f0f2) : uPart == 1 && me ? hex(0xf7bccb) : hex(0xa3d8e4);
+  if (uPart == 2 && me && p.z > 0.) { // a little fish
+    float b = min(length((p.xy - vec2(-.1, 0.)) / vec2(.46, .3)) - 1., max(abs(p.y) - (p.x - .22) * .9, p.x - .55) * 3.);
+    if (b < 0.) c = length(p.xy - vec2(-.32, .06)) < .05 ? hex(0x35506a) : hex(0xf9a874);
+  }
+  return S(d, c, 0., .3);
+}`),
+  bath("floor", 1500, 420, 1, 0.8, [{ box: [0, 0, 6, 1.68] }], `${NO_FUR}
+S hard(vec3 p) {
+  vec2 g = p.xz / 1.1, i = floor(g), f = (fract(g) - .5) * 1.1;
+  float d = box(vec3(f.x, p.y + .1, f.y), vec3(.53, .1, .53), .05);
+  return S(min(d, p.y + .07), d > p.y + .07 ? hex(0xcfc3dc) : mod(i.x + i.y, 2.) < .5 ? hex(0xfaf5fb) : hex(0xc5aee8), 0., .2);
+}`),
+  bath("mat", 1000, 300, 1, 0.9, [{ box: [0, 0, 4, 1.2] }], `
+S fur(vec3 p) {
+  float k = length(vec2(p.x / 3.8, p.z / 1.3)), a = atan(p.x, p.z);
+  vec3 c = k > .84 ? hex(0xfffaf0) : k > .7 ? hex(0xf7a8bd) : hex(0xfbd3dc);
+  return S(max((k - .9) * 1.2, abs(p.y) - .06), c, .16, 0.);
+}
+${NO_HARD}`),
+  bath("rack", 440, 440, 1, 0.05, [{ box: [0, 0, 1.75, 1.75] }], `
+S fur(vec3 p) {
+  S s = NONE;
+  for (int i = 0; i < 2; i++) {
+    vec3 u = p - vec3(i == 0 ? -.62 : .62, i == 0 ? -.05 : .12, 0.); vec3 c = i == 0 ? hex(0x8fc9ef) : hex(0xffd77a);
+    float w = .03 * sin(u.x * 15. + float(i)) * smoothstep(1., -1., u.y);
+    float d = box(u - vec3(0., .1, .1 + w), vec3(.5, i == 0 ? 1.08 : .9, .14), .12);
+    s = N(s, S(d * .9, abs(u.y + .62) < .07 || abs(u.y + .42) < .03 ? vec3(1.) : c, .07, 0.));
+  }
+  return s;
+}
+S hard(vec3 p) {
+  vec3 q = mx(p);
+  S s = S(cap(p, vec3(-1.45, 1.1, 0.), vec3(1.45, 1.1, 0.), .075), hex(0xf3c04f), 0., .6);
+  return N(s, S(length(q - vec3(1.5, 1.1, 0.)) - .15, hex(0xfffdf8), 0., .5));
+}`),
+];
+
 // The lion on the toddler games menu and its Home Screen icon
 const MASCOT = { ...WILD.find(m => m.name === "lion"), dir: "ToddlerGames", w: 720, h: 720, cols: 1, cells: [{ box: [0, -0.35, 2.1, 2.1], part: 3 }] };
 
-export const MODELS = [...SLEEPERS, ...BEDROOM, ...ZOO, ...OUTDOORS, { ...MASCOT, name: "mascot" }];
+export const MODELS = [...SLEEPERS, ...BEDROOM, ...ZOO, ...OUTDOORS, ...BATH, { ...MASCOT, name: "mascot" }];

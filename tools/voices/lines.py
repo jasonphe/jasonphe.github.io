@@ -76,6 +76,10 @@ BY_TEXT = {
         ["Time for bed!", "Peekaboo!", "Shh.", "Good night, moon.", "Good night, everybody.", "Good morning!", "Wake up, everybody!"]
         + [f"Night night, {a}." for a in SLEEPERS]
     ),
+    "BathTime": (
+        ["Bath time!", "Scrub, scrub, scrub!", "Tap the shower!", "Splish, splash!", "Shake, shake, shake!", "Everybody's clean!"]
+        + [line for a in SLEEPERS for line in (f"Uh oh! Muddy {a}!", f"All clean, {a}!")]
+    ),
 }
 
 # ---------- Older games that look up clips by name ----------
