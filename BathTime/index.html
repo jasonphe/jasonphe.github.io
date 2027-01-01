@@ -133,13 +133,9 @@
   // The box each cell covers: [center x, center y, half width, half height]
   const HEAD_BOX = [0, 0.42, 2], BODY_BOX = [0, -1.75, 2], PAW_BOX = [0, 0, 2], TUB_BOX = [0, -1.45, 3.5, 2.1];
   const SHEETS = { // columns, rows
-    tub: [1, 2], shower: [1, 1], foam: [4, 1], mud: [4, 1], wrap: [3, 1], "rubber-duck": [1, 1],
+    tub: [1, 2], shower: [1, 1], foam: [4, 1], wrap: [3, 1], "rubber-duck": [1, 1],
     sponge: [1, 1], tile: [3, 1], floor: [1, 1], mat: [1, 1], rack: [1, 1],
   };
-  // Where mud lands, as [x, y, size]: all around the face, never over the eyes or mouth.
-  // The last ones are on the tummy, where the tub hides them, so they don't need scrubbing.
-  const MUD = [[-0.52, 0.66, 0.44], [0.42, 0.74, 0.36], [0.86, 0.2, 0.34], [-0.9, 0.06, 0.32], [-0.72, -0.5, 0.36], [0.74, -0.46, 0.4], [-0.02, 0.5, 0.24], [0.16, -0.86, 0.28]];
-  const TUMMY_MUD = [[-0.5, -1.6, 0.44], [0.45, -2.1, 0.5], [1.02, -1.7, 0.3], [-0.9, -2.3, 0.3]];
 
   // ---------- Settings ----------
   const $ = id => document.getElementById(id);
@@ -175,35 +171,151 @@
     const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; return [c, g];
   }
   // Each cell is shrunk once to the size it's shown at, which is far easier on the GPU than
-  // shrinking big sheets every frame. Animals get a second copy with mud rubbed into the fur.
+  // shrinking big sheets every frame.
   const cells = new Map();
-  function shrunk(name, cell, width, dirty) {
+  function shrunk(name, cell, width) {
     const a = art[name], w = Math.max(1, Math.min(a.w, Math.ceil(width))), key = `${name}|${cell}|${w}`;
-    let pair = cells.get(key);
-    if (!pair) {
+    let small = cells.get(key);
+    if (!small) {
       let [c, g] = blank(a.w, a.h);
       g.drawImage(a.img, (cell % a.cols) * a.w, Math.floor(cell / a.cols) * a.h, a.w, a.h, 0, 0, a.w, a.h);
       while (c.width > w) { // halving in steps keeps the fur smooth
         const nw = Math.max(w, Math.ceil(c.width / 2)), [d, dg] = blank(nw, nw * a.h / a.w);
         dg.drawImage(c, 0, 0, d.width, d.height); c = d;
       }
-      cells.set(key, pair = [c, null]);
+      cells.set(key, small = c);
     }
-    if (dirty && !pair[1]) {
-      const [c, g] = blank(pair[0].width, pair[0].height);
-      g.drawImage(pair[0], 0, 0);
-      g.globalCompositeOperation = "multiply"; g.fillStyle = "#b08a66"; g.fillRect(0, 0, c.width, c.height);
-      g.globalCompositeOperation = "destination-in"; g.drawImage(pair[0], 0, 0);
-      pair[1] = c;
-    }
-    return pair[dirty ? 1 : 0];
+    return small;
   }
   let unit = 1; // screen pixels per toy unit the art settles at, set before calling sprite()
   // Draws a cell so its box lands around (0, 0) of the current toy-unit space (y up)
-  function sprite(name, cell, [cx, cy, hw, hh = hw], dirt = 0) {
-    const put = d => ctx.drawImage(shrunk(name, cell, hw * 2 * unit * DPR, d), cx - hw, -cy - hh, hw * 2, hh * 2);
-    put(false);
-    if (dirt > 0.01) { const al = ctx.globalAlpha; ctx.globalAlpha = al * Math.min(1, dirt); put(true); ctx.globalAlpha = al; }
+  function sprite(name, cell, [cx, cy, hw, hh = hw]) {
+    ctx.drawImage(shrunk(name, cell, hw * 2 * unit * DPR), cx - hw, -cy - hh, hw * 2, hh * 2);
+  }
+
+  // ---------- Mud ----------
+  // Each muddy animal wears one continuous coat of wet mud: a height map with lumps and drips,
+  // lit like a real surface and clipped to the fur. Rubbing lowers the map under the finger, so
+  // the mud thins, smears and breaks up right where it's touched. The eyes and mouth stay clear.
+  const MN = 320, MU = 4 / MN; // coat pixels across, and toy units per pixel (boxes are 4 wide)
+  const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  // Tiling noise, made once: big lumps, and fine grit
+  function noiseMap(freqs) {
+    const out = new Float32Array(512 * 512);
+    let amp = 0.5;
+    for (const f of freqs) {
+      const grid = Float32Array.from({ length: f * f }, () => Math.random() * 2 - 1);
+      for (let y = 0; y < 512; y++) {
+        const v = y * f / 512, j = Math.floor(v), b = smooth(0, 1, v - j), r0 = j * f, r1 = ((j + 1) % f) * f;
+        for (let x = 0; x < 512; x++) {
+          const u = x * f / 512, i = Math.floor(u), a = smooth(0, 1, u - i), i1 = (i + 1) % f;
+          out[y * 512 + x] += amp * lerp(lerp(grid[r0 + i], grid[r0 + i1], a), lerp(grid[r1 + i], grid[r1 + i1], a), b);
+        }
+      }
+      amp *= 0.55;
+    }
+    return out;
+  }
+  const LUMPS = noiseMap([10, 16, 27]), GRIT = noiseMap([55, 124]);
+
+  function makeCoat(p, cell, box) {
+    const head = cell === OPEN, h = new Float32Array(MN * MN), face = new Float32Array(MN * MN);
+    const ox = Math.floor(rand(0, 512)), oy = Math.floor(rand(0, 512));
+    // Mud runs downward in drips of different lengths
+    const drips = Array.from({ length: 4 }, (_, i) => ({ x: -0.75 + i * 0.5 + rand(-0.2, 0.2), w: rand(0.07, 0.15), len: rand(0.15, 0.75) }));
+    for (let j = 0, k = 0; j < MN; j++) for (let i = 0; i < MN; i++, k++) {
+      const x = box[0] - 2 + i * MU, y = box[1] + 2 - j * MU;
+      const n = LUMPS[((j + oy) & 511) * 512 + ((i + ox) & 511)], g = GRIT[((j + oy) & 511) * 512 + ((i + ox) & 511)];
+      let v;
+      if (head) {
+        // Thick all round the head, open over the face, and patchier up the ears
+        let open = Math.hypot(x / 0.82, (y + 0.14) / 0.58) - 1;
+        // Here and there it runs down the brow, stopping short of the eyes
+        if (y > 0.1 && y < 1.1) for (const d of drips) { const q = (x - d.x - n * 0.12) / d.w; open += d.len * Math.exp(-q * q) * smooth(0.26, 0.5, y) * smooth(1.1, 0.7, y); }
+        v = clamp(open * 1.1, -0.9, 0.24) - 0.3 * smooth(0.95, 1.6, y) + n * 1.05;
+        face[k] = 1 - 0.8 * smooth(0.35, -0.25, open);
+      } else {
+        // Tummies are splashed most at the bottom, as if they'd been sitting in a puddle
+        v = (cell === PAWS ? 0.12 : 0.02 + 0.34 * smooth(-1.7, -2.8, y)) + n * 1.05; face[k] = 1;
+      }
+      h[k] = v + g * 0.04;
+    }
+    const [raw, rg] = blank(MN, MN), [out, og] = blank(MN, MN);
+    const c = { cell, box, name: p.kind.id, h, face, ox, oy, wipe: new Float32Array(MN * MN), raw, rg, out, og };
+    shadeCoat(c, 0, 0, MN, MN);
+    return c;
+  }
+  const TOP = new Float32Array(MN * MN);
+  // Repaints part of a coat from its height map
+  function shadeCoat(c, x0, y0, x1, y1) {
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(MN, x1); y1 = Math.min(MN, y1);
+    const w = x1 - x0, hh = y1 - y0; if (w <= 0 || hh <= 0) return;
+    const img = c.rg.createImageData(w, hh), px = img.data, { h, wipe, face } = c;
+    // The surface bulges up quickly at its edge and then levels off, like something thick and wet
+    for (let j = Math.max(0, y0 - 1); j < Math.min(MN, y1 + 1); j++) for (let k = j * MN + Math.max(0, x0 - 1), e = j * MN + Math.min(MN, x1 + 1); k < e; k++) {
+      const v = h[k] - wipe[k]; TOP[k] = v <= 0 ? 0 : 1.17 * v / (1 + 9 * v) + v * 0.1;
+    }
+    for (let j = y0, o = 0; j < y1; j++) for (let i = x0; i < x1; i++, o += 4) {
+      const k = j * MN + i, v = h[k] - wipe[k]; if (v < -0.9 || wipe[k] > 0.67 && v <= 0) continue;
+      const stain = 0.5 * face[k] * clamp(1 - wipe[k] * 1.5, 0, 1) * smooth(-0.9, 0.1, v);
+      const body = smooth(0, 0.07, v);
+      let r = 96, g = 62, b = 38, a = stain;
+      if (body > 0) {
+        const s = 1 / (1.5 * MU), gx = (TOP[i < MN - 1 ? k + 1 : k] - TOP[i ? k - 1 : k]) * s, gy = (TOP[j < MN - 1 ? k + MN : k] - TOP[j ? k - MN : k]) * s;
+        const X = c.box[0] - 2 + i * MU, Y = c.box[1] + 2 - j * MU + (c.cell === OPEN ? 0 : 1.9);
+        let nx = clamp(X / 1.35, -0.8, 0.8) * 0.75 - gx, ny = clamp(-Y / 1.35, -0.8, 0.8) * 0.75 - gy, nz = 1;
+        const q = 1 / Math.sqrt(nx * nx + ny * ny + 1); nx *= q; ny *= q; nz *= q;
+        const light = clamp(nx * -0.42 + ny * -0.62 + nz * 0.66, 0, 1), shine = clamp(nx * -0.24 + ny * -0.36 + nz * 0.9, 0, 1);
+        const lit = 0.42 + 0.78 * light, s2 = shine * shine, s4 = s2 * s2, s12 = s4 * s4 * s4, t4 = s12 * s12, t8 = t4 * t4, gl = 26 * s12 + 85 * t8 * t8 * t4;
+        const thin = 1 - smooth(0.02, 0.4, v), n = 1 + 0.16 * LUMPS[((j + c.ox) & 511) * 512 + ((i + c.oy) & 511)];
+        const mr = lerp(86, 112, thin) * n * lit + gl, mg = lerp(58, 80, thin) * n * lit + gl * 0.92, mb = lerp(37, 54, thin) * n * lit + gl * 0.82;
+        const A = body * lerp(0.97, 0.82, thin);
+        const t = A + a * (1 - A); r = (mr * A + r * a * (1 - A)) / t; g = (mg * A + g * a * (1 - A)) / t; b = (mb * A + b * a * (1 - A)) / t; a = t;
+      }
+      px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = a * 255;
+    }
+    c.rg.putImageData(img, x0, y0);
+    const fur = art[c.name], g = c.og;
+    const stamp = () => g.drawImage(fur.img, (c.cell % fur.cols) * fur.w, Math.floor(c.cell / fur.cols) * fur.h, fur.w, fur.h, 0, 0, MN, MN);
+    g.save(); g.beginPath(); g.rect(x0, y0, w, hh); g.clip(); g.clearRect(x0, y0, w, hh); g.drawImage(c.raw, 0, 0);
+    g.globalCompositeOperation = "destination-in"; stamp(); // keep to the fur's own fuzzy outline
+    g.restore();
+  }
+  // Wipes a soft round patch at (x, y) toy units from the head's middle
+  function wipeCoat(c, x, y, radius, power) {
+    const ci = (x - c.box[0] + 2) / MU, cj = (c.box[1] + 2 - y) / MU, R = radius / MU;
+    const x0 = Math.max(0, Math.floor(ci - R)), x1 = Math.min(MN, Math.ceil(ci + R)), y0 = Math.max(0, Math.floor(cj - R)), y1 = Math.min(MN, Math.ceil(cj + R));
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+      const d = ((i - ci) * (i - ci) + (j - cj) * (j - cj)) / (R * R); if (d < 1) c.wipe[j * MN + i] += power * (1 - d);
+    }
+    const d = c.dirty; // repainted once, just before it's next drawn
+    c.dirty = d ? [Math.min(d[0], x0 - 2), Math.min(d[1], y0 - 2), Math.max(d[2], x1 + 2), Math.max(d[3], y1 + 2)] : [x0 - 2, y0 - 2, x1 + 2, y1 + 2];
+  }
+  // How much mud is still on the head, and the closest bit of it to (x, y). Ears don't count,
+  // so nobody has to hunt for a last speck up there.
+  function mudLeft(c, x, y) {
+    let sum = 0, best = null, bd = 1e9;
+    for (let j = 0; j < MN; j += 6) for (let i = 0; i < MN; i += 6) {
+      const X = c.box[0] - 2 + i * MU, Y = c.box[1] + 2 - j * MU; if (Math.hypot(X / 0.98, Y / 0.95) > 1) continue;
+      const k = j * MN + i, v = c.h[k] - c.wipe[k]; if (v <= 0.03) continue;
+      sum += Math.min(0.4, v);
+      const d = Math.hypot(X - x, Y - y); if (d < bd) { bd = d; best = { x: X, y: Y, d }; }
+    }
+    return { sum, best };
+  }
+  // Makes the next missing piece of a coat
+  function muddy(p) {
+    const c = p.coat || (p.coat = { head: null, body: null, paws: null, fade: 1 });
+    if (!c.head) { c.head = makeCoat(p, OPEN, HEAD_BOX); p.mud0 = mudLeft(c.head, 0, 0).sum; }
+    else if (!c.body) c.body = makeCoat(p, BODY, BODY_BOX);
+    else c.paws = makeCoat(p, PAWS, PAW_BOX);
+  }
+  function drawCoat(p, part) {
+    if (!p.coat) return;
+    const c = p.coat[part]; if (!c) return;
+    const [cx, cy] = c.box;
+    if (c.dirty) { shadeCoat(c, ...c.dirty); c.dirty = null; }
+    ctx.save(); ctx.globalAlpha = p.coat.fade; ctx.drawImage(c.out, cx - 2, -cy - 2, 4, 4); ctx.restore();
   }
 
   // ---------- Bathroom ----------
@@ -414,9 +526,7 @@
 
   function makePal(kind, slot) {
     return {
-      kind, slot, state: "wait", t: 0, x: 0, y: 0, s: F, rot: 0, rv: 0, pop: 0, popV: 0, look: 0, blink: rand(1, 4), happy: 0, towel: 0, color: slot, dirt: 1, foam: [],
-      mud: MUD.map(([x, y, r], i) => ({ x: x + rand(-0.06, 0.06), y: y + rand(-0.06, 0.06), r, cell: i % 4, rot: rand(0, TAU), hp: 1 })),
-      tummy: TUMMY_MUD.map(([x, y, r], i) => ({ x, y, r, cell: (i + 1) % 4, rot: rand(0, TAU), hp: 1 })),
+      kind, slot, state: "wait", t: 0, x: 0, y: 0, s: F, rot: 0, rv: 0, pop: 0, popV: 0, look: 0, blink: rand(1, 4), happy: 0, towel: 0, color: slot, dirt: 1, left: 1, coat: null, foam: [],
     };
   }
   function nextPals() {
@@ -436,8 +546,8 @@
   function setState(p, s) { p.state = s; p.t = 0; p.from = { x: p.x, y: p.y, s: p.s }; }
   const boop = (p, v = 5) => { p.popV += v; };
 
-  function splashDrops(x, y, n, v, size = 1) {
-    for (let i = 0; i < n; i++) { const a = rand(-Math.PI, 0); drops.push({ x, y, vx: Math.cos(a) * v * S * rand(0.4, 1), vy: Math.sin(a) * v * S * rand(0.5, 1.2), r: rand(0.05, 0.13) * S * size, t: 0, life: rand(0.5, 0.9) }); }
+  function splashDrops(x, y, n, v, size = 1, color = "#a9dcf7") {
+    for (let i = 0; i < n; i++) { const a = rand(-Math.PI, 0); drops.push({ x, y, vx: Math.cos(a) * v * S * rand(0.4, 1), vy: Math.sin(a) * v * S * rand(0.5, 1.2), r: rand(0.05, 0.13) * S * size, color, t: 0, life: rand(0.5, 0.9) }); }
     if (drops.length > 260) drops.splice(0, drops.length - 260);
   }
   function addBubble(x, y, r = rand(0.18, 0.5) * S) { if (bubbles.length < 26) bubbles.push({ x, y, r, vy: rand(0.35, 0.8) * S, ph: rand(0, TAU), t: 0, hue: Math.floor(rand(0, 4)) }); }
@@ -449,13 +559,17 @@
     const lx = (x - p.x) / p.s, ly = (p.y - y) / p.s;
     idle = 0;
     if (time > scrubNext) { scrubNext = time + 0.13; scrubSound(scrubK ^= 1); }
-    const left = p.mud.filter(m => m.hp > 0).sort((a, b) => Math.hypot(a.x - lx, a.y - ly) - Math.hypot(b.x - lx, b.y - ly));
-    left.forEach((m, i) => {
-      const near = Math.hypot(m.x - lx, m.y - ly) < 0.85;
-      if (!near && i) return;
-      m.hp -= power * (near ? 1 : 0.5);
-      if (m.hp <= 0) { pop(); boop(p, 1.5); for (let k = 0; k < 2; k++) addBubble(p.x + m.x * p.s, p.y - m.y * p.s, rand(0.14, 0.3) * S); }
-    });
+    if (p.state === "muddy" && p.coat && p.coat.paws) {
+      const { head, body, paws } = p.coat;
+      wipeCoat(head, lx, ly, 0.62, power * 1.5); wipeCoat(body, lx, ly, 0.62, power * 1.5);
+      if (ly < 0) for (const side of [-0.7, 0.7]) wipeCoat(paws, side, 0, 0.75, power * 0.5); // the paws get soapy too
+      const near = mudLeft(head, lx, ly).best;
+      if (near && near.d > 0.4) wipeCoat(head, near.x, near.y, 0.5, power * 0.9);
+      const was = p.left; p.left = clamp(mudLeft(head, 0, 0).sum / p.mud0, 0, 1);
+      if (Math.random() < 0.3) splashDrops(x, y, 1, 2.5, 0.7, "#6b452a");
+      if (Math.floor(was * 7) > Math.floor(p.left * 7)) { pop(); boop(p, 1.5); for (let k = 0; k < 2; k++) addBubble(x, y, rand(0.14, 0.3) * S); }
+      if (p.left < 0.08) p.left = 0;
+    }
     // Suds pile up anywhere but on the face
     for (let i = 0; i < 3; i++) {
       const fx = lx + rand(-0.4, 0.4) * i, fy = ly + rand(-0.4, 0.4) * i;
@@ -464,7 +578,7 @@
     }
     if (Math.random() < 0.12) addBubble(x, y);
     p.rv += clamp(lx, -1, 1) * 0.25; p.happy = 0.5;
-    if (p.state === "muddy" && !p.mud.some(m => m.hp > 0)) {
+    if (p.state === "muddy" && p.coat && !p.left) {
       setState(p, "soapy"); shower.pop = 1; chime(); giggle(p.kind.pitch);
       say("Tap the shower!", true);
     } else if (p.state === "muddy" && !p.said) { p.said = true; say("Scrub, scrub, scrub!"); }
@@ -476,7 +590,8 @@
     if (!p) { water = 1.1; waterSound(1.1); return; }
     if (p.state === "soapy") { setState(p, "rinse"); water = 2.7; waterSound(2.7); say("Splish, splash!", true); giggle(p.kind.pitch); }
     else if (p.state === "muddy") { // too soon, but it's fun anyway and helps a little
-      water = 1.5; waterSound(1.5); giggle(p.kind.pitch); p.mud.forEach(m => { if (m.hp > 0) m.hp = Math.max(0.15, m.hp - 0.25); });
+      water = 1.5; waterSound(1.5); giggle(p.kind.pitch); 
+      if (p.coat && p.coat.paws && p.left > 0.3) for (const c of [p.coat.head, p.coat.body, p.coat.paws]) { for (let i = 0; i < c.wipe.length; i++) c.wipe[i] += 0.08; c.dirty = [0, 0, MN, MN]; }
     }
   }
   function tapPal(p) {
@@ -486,14 +601,16 @@
     else p.rv += rand(-3, 3);
   }
 
+  let coatsMade = 0;
   function updatePal(p, dt) {
     p.t += dt; p.blink -= dt; p.happy -= dt;
     if (p.blink < -0.13) p.blink = rand(1.8, 4.5);
     p.popV += (-p.pop * 160 - p.popV * 11) * dt; p.pop += p.popV * dt;
     p.rv += (-p.rot * 70 - p.rv * 7) * dt; p.rot += p.rv * dt;
     p.hopV = (p.hopV || 0) - 22 * dt; p.hop = Math.max(0, (p.hop || 0) + p.hopV * dt); if (!p.hop) p.hopV = Math.max(0, p.hopV);
-    const left = p.mud.reduce((a, m) => a + Math.max(0, m.hp), 0) / p.mud.length;
-    p.dirt += (left - p.dirt) * Math.min(1, dt * 5);
+    if (p.left > 0 && !(p.coat && p.coat.paws) && !coatsMade) { coatsMade++; muddy(p); } // one a frame, to keep things smooth
+    if (p.coat && !p.left) { p.coat.fade -= dt * 2.2; if (p.coat.fade <= 0) p.coat = null; } // the last traces wash away
+    p.dirt += (p.left - p.dirt) * Math.min(1, dt * 5);
     const wet = water > 0 && inTub(p);
     for (const f of p.foam) {
       f.k += (1 - f.k) * Math.min(1, dt * 9);
@@ -521,7 +638,7 @@
         p.rot = Math.sin(p.t * 42) * 0.2 * Math.min(1, p.t * 6) * clamp((1.1 - p.t) * 5, 0, 1); p.rv = 0;
         if (p.t < 0.95 && Math.random() < dt * 60) splashDrops(p.x + rand(-1.1, 1.1) * S, p.y + rand(-1, 0.6) * S, 2, 5, 0.9);
         if (p.t > 1.1 && !p.fluffed) { p.fluffed = true; boop(p, 7); p.happy = 2; chime(); }
-        if (p.t > 1.75) { setState(p, "out"); boing(); splash(0.5); splashDrops(tub.x, tub.y, 12, 4.5); p.tummy = []; }
+        if (p.t > 1.75) { setState(p, "out"); boing(); splash(0.5); splashDrops(tub.x, tub.y, 12, 4.5); }
       }
     } else if (p.state === "leave") {
       if (p.t > 0) { p.x += dt * W * 0.28; if (!p.hop) { p.hopV = 4.2; if (p.x < W) thump(); } }
@@ -534,14 +651,6 @@
     if (water > 0 && inTub(p)) return p.state === "rinse" ? HAPPY : CLOSED;
     return p.happy > 0 || p.state === "in" || p.state === "out" || (party > 0 && p.state === "clean") ? HAPPY : p.blink < 0 ? CLOSED : OPEN;
   }
-  function drawMud(list) {
-    for (const m of list) if (m.hp > 0) {
-      const k = 0.45 + 0.55 * Math.min(1, m.hp);
-      ctx.save(); ctx.translate(m.x, -m.y); ctx.rotate(m.rot); ctx.globalAlpha = Math.min(1, m.hp * 2.2); ctx.scale(m.r * k, m.r * k * 0.95);
-      const u = unit; unit = S * 0.45; sprite("mud", m.cell, [0, 0, 1.2]); unit = u;
-      ctx.restore();
-    }
-  }
   function drawPal(p) {
     const floor = ["wait", "clean", "leave"].includes(p.state);
     if (floor) shadow(p.x, p.y + 3.15 * p.s, 1.5 * p.s, 0.3 * p.s, 1 / (1 + p.hop));
@@ -550,16 +659,15 @@
     unit = p.s > (S + F) / 2 ? S : F;
     const sq = clamp(p.pop, -0.35, 0.35) * 0.5, base = inTub(p) ? 1.5 : 3.2;
     ctx.scale(p.s, p.s); ctx.translate(0, base); ctx.scale(1 - sq * 0.6, 1 + sq); ctx.translate(0, -base);
-    const fur = p.dirt * 0.85;
-    sprite(p.kind.id, BODY, BODY_BOX, fur);
-    drawMud(p.tummy);
+    sprite(p.kind.id, BODY, BODY_BOX);
+    drawCoat(p, "body");
     if (p.towel) {
       ctx.save(); ctx.translate(0, 1.85); ctx.scale(ease(p.towel), ease(p.towel)); ctx.translate(0, -1.85);
       sprite("wrap", p.color, BODY_BOX); ctx.restore();
     }
     ctx.translate(0, 0.8); ctx.rotate(p.rot); ctx.translate(0, -0.8);
-    sprite(p.kind.id, face(p), HEAD_BOX, fur);
-    drawMud(p.mud);
+    sprite(p.kind.id, face(p), HEAD_BOX);
+    drawCoat(p, "head");
     for (const f of p.foam) {
       const r = f.r * (0.3 + 0.7 * f.k) * (1 - f.slide / 2);
       ctx.save(); ctx.globalAlpha = clamp(1.6 - f.slide, 0, 1); ctx.translate(f.x, -f.y + f.slide); ctx.rotate(f.rot); ctx.scale(r, r);
@@ -694,7 +802,7 @@
     initAudio();
     // Any key scrubs, or turns on the shower once the mud is gone
     const p = bather();
-    if (p && p.state === "muddy") { const m = p.mud.find(q => q.hp > 0) || p.mud[0]; tap(p.x + m.x * S, p.y - m.y * S); }
+    if (p && p.state === "muddy") { const m = (p.coat && mudLeft(p.coat.head, rand(-1, 1), rand(-1, 1)).best) || { x: 0, y: 0.5 }; tap(p.x + m.x * S, p.y - m.y * S); }
     else if (p && p.state === "soapy") turnOnShower();
     else tap(rand(0.1, 0.8) * W, rand(0.1, 0.4) * H);
   });
@@ -755,6 +863,7 @@
     const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now; time += dt;
     updateScene(dt);
+    coatsMade = 0;
     for (const p of pals) updatePal(p, dt);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(room, 0, 0);
@@ -766,12 +875,12 @@
     pals.filter(behind).forEach(drawPal);
     drawDuck(); drawSuds(); drawTub(true);
     const p = bather();
-    if (p) { ctx.save(); ctx.translate(tub.x, tub.y + 0.12 * S - Math.abs(p.pop) * 0.3 * S); ctx.scale(S, S); unit = S; sprite(p.kind.id, PAWS, PAW_BOX, p.dirt * 0.85); ctx.restore(); }
+    if (p) { ctx.save(); ctx.translate(tub.x, tub.y + 0.12 * S - Math.abs(p.pop) * 0.3 * S); ctx.scale(S, S); unit = S; sprite(p.kind.id, PAWS, PAW_BOX); drawCoat(p, "paws"); ctx.restore(); }
     drawWater(); drawShower();
     pals.filter(q => !behind(q)).sort((a, b) => a.y - b.y).forEach(drawPal);
 
     for (const d of drops) {
-      ctx.globalAlpha = Math.min(1, (d.life - d.t) * 5); ctx.fillStyle = "#a9dcf7"; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU); ctx.fill();
+      ctx.globalAlpha = Math.min(1, (d.life - d.t) * 5); ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(d.x - d.r * 0.3, d.y - d.r * 0.3, d.r * 0.35, 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;

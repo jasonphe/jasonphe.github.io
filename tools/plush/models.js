@@ -991,16 +991,6 @@ S hard(vec3 p) {
   vec3 c = mix(hex(0xdcefff), hex(0xffffff), smoothstep(-.7, .2, p.y));
   return S(d, c, 0., .3);
 }`),
-  bath("mud", 240, 240, 4, 0.05, parts(4, [0, 0, 1.2, 1.2]), `${NO_FUR}
-S hard(vec3 p) {
-  float k = float(uPart), d = ell(p, vec3(.68, .6, .3));
-  for (int i = 0; i < 7; i++) {
-    float f = float(i), a = f * .9 + k * .8, r = .4 + .24 * h31(vec3(f, k, 1.)), b = .22 + .14 * h31(vec3(f, k, 2.));
-    vec3 c = vec3(cos(a) * r, sin(a) * r, 0.);
-    d = smin(d, ell(p - c, vec3(b, b, .2)), .16);
-  }
-  return S(d, mix(hex(0x2c180d), hex(0x472a17), smoothstep(-.05, .3, p.z + .06 * sin(p.x * 6. + k) * sin(p.y * 5.))), 0., .3);
-}`),
   // Worn over an animal's body sheet, so its own feet stick out below
   bath("wrap", 560, 560, 3, 0, parts(3, [0, -1.75, 2, 2]), `
 S fur(vec3 p) {
